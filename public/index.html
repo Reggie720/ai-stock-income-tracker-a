@@ -537,6 +537,18 @@ async function loadMonthlyResearch(){
  const oldShow=show;show=function(name){oldShow(name);if(name==='monthly')loadMonthlyResearch();};const link=document.createElement('button');link.className='secondary';link.textContent='Monthly investing research';link.onclick=()=>show('monthly');document.querySelector('#overview .row').append(link);
 })();
 
+
+(()=>{
+ const panel=document.createElement('div');panel.className='panel';
+ panel.innerHTML='<h2>Alpaca connection</h2><p>Connect your existing tracker to a separate Alpaca account. This check reads account balances only. Automatic Alpaca trading is not implemented or enabled. Coinbase money does not transfer here automatically.</p><div class="row"><button id="checkAlpacaPaper">Check paper account</button><button id="checkAlpacaLive">Check live account</button></div><div id="alpacaResult" role="status">Not checked.</div><details><summary>Secure connection setup</summary><p>In Render → this service → Environment, save matching credentials privately. For paper: ALPACA_PAPER_KEY_ID and ALPACA_PAPER_SECRET_KEY. For live: ALPACA_LIVE_KEY_ID and ALPACA_LIVE_SECRET_KEY. Paper and live use separate keys. Never paste keys into chat, this tracker, screenshots or GitHub. Keep existing environment variables. Save and deploy, then use the corresponding check above.</p><p>Creating credentials does not fund an account or authorize a new trading plan. No orders, money transfers or changes to the existing Coinbase plan are available through this checker.</p></details>';
+ document.querySelector('#settings').append(panel);
+ for(const mode of ['paper','live'])document.querySelector(mode==='paper'?'#checkAlpacaPaper':'#checkAlpacaLive').onclick=async()=>{
+  const out=document.querySelector('#alpacaResult');out.replaceChildren();out.textContent='Checking '+mode+' account…';
+  try{const s=await api('/api/alpaca/status?mode='+mode);out.textContent=s.message;if(s.connected){const p=document.createElement('p');p.textContent=(mode==='paper'?'SIMULATED':'LIVE')+' · Account status: '+s.account.status+' · Cash: '+s.account.cash+' · Equity: '+s.account.equity+' · Broker buying power: '+s.account.buyingPower+' · Trading blocked: '+s.account.tradingBlocked+' · Account blocked: '+s.account.accountBlocked+'. Buying power is not the bot’s approved allowance. Automatic Alpaca trading: OFF.';out.append(p);}}
+  catch{out.textContent='Connection check unavailable. No order was submitted.';}
+ };
+})();
+
 </script></body></html>
 
 

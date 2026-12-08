@@ -1,3 +1,4 @@
+import {createAlpacaReader} from './alpaca-reader.js';
 import http from 'node:http';
 import {monthlyPlan,monthlyResearch} from './monthly-research.js';
 import {RESEARCH_SYMBOLS} from './company-research.js';
@@ -800,6 +801,10 @@ const server=http.createServer(async(req,res)=>{
    }
    if(url.pathname==='/api/learning'&&req.method==='GET'){try{return send(res,200,await learning().read());}catch{return send(res,503,{error:'Learning status unavailable; no evidence fabricated'});}}
    if(url.pathname==='/api/learning/export'&&req.method==='GET'){try{return send(res,200,await learning().export());}catch{return send(res,503,{error:'Learning export unavailable'});}}
+   if(url.pathname==='/api/alpaca/status'&&req.method==='GET'){
+    return send(res,200,await createAlpacaReader()(url.searchParams.get('mode')||'paper'));
+   }
+
    if(url.pathname==='/api/coinbase/status'&&req.method==='GET'){
     return send(res,200,await (coinbaseStatus ||= createCoinbaseReader())());
    }
