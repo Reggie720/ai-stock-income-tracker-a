@@ -12,7 +12,8 @@ export const PLAN=Object.freeze({version:PLAN_VERSION,currency:'USD',budget:'2.0
 export const CORPORATE_PRODUCTS=Object.freeze(['WMT-USD','KR-USD','ACI-USD','QSR-USD']);
 export const TRADABLE_PRODUCTS=Object.freeze([...PLAN.products,...CORPORATE_PRODUCTS]);
 export function validBudgetIncrease(g,binding){return !!g&&g.version==='additional-two-v1'&&/^[a-z0-9-]{8,80}$/.test(g.id||'')&&g.additionalCents==='200'&&g.totalCapCents==='400'&&g.portfolioBinding===binding&&Array.isArray(g.products)&&g.products.length===4&&new Set(g.products).size===4&&g.products.every(p=>CORPORATE_PRODUCTS.includes(p));}
-export function buyingCapCents(s){if(!s.budgetIncrease)return 200n;if(!validBudgetIncrease(s.budgetIncrease,s.approval?.portfolioBinding))throw Error('Invalid buying-cap authorization');return 400n;}
+export function validAdditionalAllowance(g,s){return !!g&&validBudgetIncrease(s.budgetIncrease,s.approval?.portfolioBinding)&&g.version==='additional-two-dec8-v1'&&g.id==='owner-extra-two-20261208'&&g.previousAuthorizationId===s.budgetIncrease.id&&g.additionalCents==='200'&&g.totalCapCents==='600'&&g.portfolioBinding===s.approval.portfolioBinding;}
+export function buyingCapCents(s){if(s.additionalAllowance&&!validAdditionalAllowance(s.additionalAllowance,s))throw Error('Invalid additional allowance');if(!s.budgetIncrease)return 200n;if(!validBudgetIncrease(s.budgetIncrease,s.approval?.portfolioBinding))throw Error('Invalid buying-cap authorization');return s.additionalAllowance?600n:400n;}
 export function activePlan(s){return {...PLAN,budget:decimal(buyingCapCents(s)*10n**16n),products:s.budgetIncrease?[...TRADABLE_PRODUCTS]:[...PLAN.products]};}
 export function units(s){if(typeof s!=='string'||!/^(0|[1-9]\d{0,12})(\.\d{1,18})?$/.test(s))throw Error('Invalid decimal');const[a,b='']=s.split('.');return BigInt(a)*SCALE+BigInt(b.padEnd(18,'0'));}
 export const decimal=n=>{if(n<0n)throw Error('Negative quantity');const f=String(n%SCALE).padStart(18,'0').replace(/0+$/,'');return String(n/SCALE)+(f?'.'+f:'');};
@@ -136,6 +137,20 @@ export class TradingEngine{
   next.reason='Owner-approved $4 total buying cap: $2 previously spent, $2 additional allowance for WMT, KR, ACI or QSR. Waiting for a fresh qualified signal.';
   validateEngine(next);if(!await this.store.cas(row.version,next))throw Error('Ledger changed; increase was not applied');
   return {status:'buying_cap_increased',totalCapCents:'400',additionalCents:'200',cashCents:next.cashCents,spentCents:next.spentCents,products:[...CORPORATE_PRODUCTS],ordersSubmitted:0};
+ }
+ async authorizeAdditionalAllowance(input){
+  if(input?.authorizationId!=='owner-extra-two-20261208'||input?.additionalCents!=='200'||input?.totalCapCents!=='600')throw Error('Exact December 8 additional $2 authorization required');
+  const row=await this.status(),s=row.data;
+  if(s.additionalAllowance){if(validAdditionalAllowance(s.additionalAllowance,s))return {status:'already_applied',totalCapCents:'600',ordersSubmitted:0};throw Error('Invalid prior allowance');}
+  if(s.mode!=='active'||s.pending||s.buyPaused||!s.portfolioId||!validBudgetIncrease(s.budgetIncrease,s.approval?.portfolioBinding)||s.approval?.version!==PLAN_VERSION||s.approval.equityAccountConfirmed!==true||s.approval.settledFundsConfirmed!==true||s.approval.marketOrderAccepted!==true||money(s.spentCents)!==400n)throw Error('Existing plan and completed spending must be verified');
+  const verify=async()=>{const a=await this.broker.account();if(!a.canTrade||a.portfolioId!==s.portfolioId||portfolioBinding(a.portfolioId)!==s.approval.portfolioBinding||units(a.spendableUsd)<(200n+money(s.reserveCents))*(SCALE/100n))throw Error('At least $2 of ready account USD is required');return a;};
+  await verify();const audit=await this.broker.audit(s.portfolioId,CORPORATE_PRODUCTS),required=['account','usd','public_fees','account_fees','positions',...CORPORATE_PRODUCTS];
+  if(audit.readOnly!==true||audit.ordersSubmitted!==0||!audit.checks?.length||audit.checks.some(x=>x.passed!==true)||required.some(name=>!audit.checks.some(x=>x.name===name&&x.passed===true)))throw Error('Fresh corporate execution audit did not pass');
+  const a=await verify(),next=copy(s);
+  next.additionalAllowance={version:'additional-two-dec8-v1',id:input.authorizationId,previousAuthorizationId:s.budgetIncrease.id,at:new Date(this.now()).toISOString(),additionalCents:'200',totalCapCents:'600',portfolioBinding:s.approval.portfolioBinding,verifiedAvailableUsd:a.spendableUsd,basis:'Owner approved $2 additional cumulative buying allowance in $1 buys using existing cash. This grants spending allowance only; no cash is credited and sale settlement remains separately required.'};
+  next.reason='Additional $2 buying allowance recorded ($6 cumulative cap). Existing bot cash and settlement requirements remain; only eligible $1 company buys and existing 5% exits are authorized.';
+  validateEngine(next);if(!await this.store.cas(row.version,next))throw Error('Ledger changed; allowance was not applied');
+  return {status:'additional_allowance_recorded',totalCapCents:'600',additionalCents:'200',spentCents:next.spentCents,cashCents:next.cashCents,settlementStillRequired:next.unsettled.length>0,ordersSubmitted:0};
  }
  async recoverReconciliation(orderId){
   const row=await this.status(),s=row.data,last=s.history.at(-1);

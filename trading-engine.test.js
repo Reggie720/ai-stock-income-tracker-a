@@ -257,3 +257,33 @@ test('reconciliation repair refuses owner pauses, wrong orders, unfinished order
  r=await reconciliationRig();r.broker.get=async()=>({order_id:'known-qsr-fill',product_id:'QSR-USD',side:'BUY',status:'OPEN'});await assert.rejects(r.engine.recoverReconciliation('known-qsr-fill'));
  r=await reconciliationRig();r.broker.audit=async()=>{await r.engine.pause();return {readOnly:true,ordersSubmitted:0,checks:['account','usd','public_fees','account_fees','positions',...r.db.peek().data.approval.products].map(name=>({name,passed:true}))};};await assert.rejects(r.engine.recoverReconciliation('known-qsr-fill'));assert.equal(r.db.peek().data.reason,'Paused by owner. In-flight orders may still fill.');assert.equal(r.calls.length,0);
 });
+
+const dec8={authorizationId:'owner-extra-two-20261208',additionalCents:'200',totalCapCents:'600'};
+async function fourSpentRig(){const r=await exhaustedRig();await r.engine.increaseBuyingCap(increase);const row=await r.db.read();row.data.spentCents='400';row.data.cashCents='0';row.data.unsettled=[{orderId:'prior-sale',cents:'198',status:'settlement_not_verified'}];await r.db.cas(row.version,row.data);return r;}
+test('December 8 allowance preserves all funds, settlements, positions and spending; applies once',async()=>{
+ const r=await fourSpentRig(),before=r.db.peek().data,result=await r.engine.authorizeAdditionalAllowance(dec8),after=r.db.peek().data;
+ assert.equal(result.ordersSubmitted,0);assert.equal(result.totalCapCents,'600');assert.equal(result.settlementStillRequired,true);assert.equal(r.calls.length,0);
+ for(const key of ['cashCents','spentCents','reserveCents','unsettled','history','positions','approval','budgetIncrease'])assert.deepEqual(after[key],before[key]);
+ const {activePlan}=await import('./trading-engine.js');assert.equal(activePlan(after).budget,'6');assert.equal((await r.engine.authorizeAdditionalAllowance(dec8)).status,'already_applied');
+ assert.equal(decideOrder(after,feed(),now),null);
+ await assert.rejects(r.engine.authorizeAdditionalAllowance({...dec8,authorizationId:'another-increase'}));
+});
+test('additional allowance rejects changed terms, funds, incomplete audits, pending orders and racing pauses',async()=>{
+ for(const problem of ['terms','funds','audit','pending','pause']){
+  const r=await fourSpentRig();let input=dec8;
+  if(problem==='terms')input={...dec8,totalCapCents:'800'};
+  if(problem==='funds')r.broker.account=async()=>({portfolioId:id,canTrade:true,spendableUsd:'1.99'});
+  if(problem==='audit')r.broker.audit=async()=>({readOnly:true,ordersSubmitted:0,checks:[{name:'account',passed:true}]});
+  if(problem==='pending'){const row=await r.db.read();row.data.pending={phase:'unknown',productId:'WMT-USD',side:'BUY'};await r.db.cas(row.version,row.data);}
+  if(problem==='pause'){const audit=r.broker.audit;r.broker.audit=async()=>{await r.engine.pause();return audit();};}
+  await assert.rejects(r.engine.authorizeAdditionalAllowance(input));assert.equal(r.db.peek().data.additionalAllowance,undefined);assert.equal(r.calls.length,0);
+ }
+});
+test('six dollar cap requires the original amendment and exact separate receipt; cash remains separately required',async()=>{
+ const r=await fourSpentRig();await r.engine.authorizeAdditionalAllowance(dec8);const s=r.db.peek().data;
+ const f=feed();f.stocks.push({...f.stocks[0],symbol:'WMT'});
+ s.cashCents='200';assert.equal(decideOrder(s,f,now).productId,'WMT-USD');
+ assert.equal(decideOrder({...s,spentCents:'600'},f,now),null);
+ for(const change of [{id:'other'},{portfolioBinding:'other'},{totalCapCents:'800'},{additionalCents:'400'},{previousAuthorizationId:'other'}])assert.throws(()=>decideOrder({...s,additionalAllowance:{...s.additionalAllowance,...change}},f,now));
+ const missing=structuredClone(s);delete missing.budgetIncrease;assert.throws(()=>decideOrder(missing,f,now));
+});

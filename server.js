@@ -1,3 +1,4 @@
+import {tradingDiagnostics} from './trading-diagnostics.js';
 import {createAlpacaReader} from './alpaca-reader.js';
 import http from 'node:http';
 import {monthlyPlan,monthlyResearch} from './monthly-research.js';
@@ -733,6 +734,14 @@ const server=http.createServer(async(req,res)=>{
     if(!p?.orderId||!row.data.portfolioId)return send(res,200,{readOnly:true,pendingOrder:null,ordersSubmitted:0});
     try{const raw=await createExecutionBroker({verifyFeeSchedule:verifyStockFees}).get(p.orderId,row.data.portfolioId),o=raw.order||raw;const fields=['order_id','client_order_id','product_id','side','status','filled_size','average_filled_price','total_fees','filled_value','total_value_after_fees','completion_percentage','number_of_fills','pending_cancel','reject_reason','reject_message'];const detail=Object.fromEntries(fields.filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));return send(res,200,{readOnly:true,ordersSubmitted:0,expected:{orderId:p.orderId,productId:p.productId,side:p.side},responseFields:Object.keys(raw),order:detail});}catch(e){return send(res,503,{readOnly:true,ordersSubmitted:0,error:'Pending order read unavailable',category:['AUTH','PERMISSION','TIMEOUT','UNAVAILABLE'].includes(e.kind)?e.kind:'unverified_response'});}
    }
+   if(url.searchParams.get('increase')==='additional-two-dec8'){
+    const input=await body(req,1024),proof=String(req.headers['x-stock-owner-signature']||'');
+    if(input?.authorizationId!=='owner-extra-two-20261208'||input?.additionalCents!=='200'||input?.totalCapCents!=='600'||!/^[a-f0-9]{64}$/.test(proof))return send(res,401,{error:'Exact additional allowance authorization required'});
+    const expected=crypto.createHmac('sha256',secret).update([stamp,'additional-two-dec8','200','600',input.authorizationId].join('\n')).digest('hex');
+    if(!crypto.timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(proof,'hex')))return send(res,401,{error:'Bound owner signature required'});
+    if(workerBusy)return send(res,202,{status:'busy'});workerBusy=true;
+    try{return send(res,200,await engine().authorizeAdditionalAllowance(input));}catch{return send(res,409,{error:'Additional allowance not applied: verify existing plan, funds, permissions, fees and unchanged ledger'});}finally{workerBusy=false;}
+   }
    if(url.searchParams.get('increase')==='two-dollars'){
     const input=await body(req,1024),proof=String(req.headers['x-stock-owner-signature']||'');
     if(input?.additionalCents!=='200'||input?.totalCapCents!=='400'||!/^[a-z0-9-]{8,80}$/.test(input.authorizationId||'')||!/^[a-f0-9]{64}$/.test(proof))return send(res,401,{error:'Exact bound buying-cap authorization required'});
@@ -842,7 +851,7 @@ const server=http.createServer(async(req,res)=>{
     catch{return send(res,409,{error:'Settlement confirmation failed. Verify the exact sale proceeds in Coinbase and refresh the ledger.'});}
    }
    if(url.pathname==='/api/trading/engine'&&req.method==='GET'){
-    try{const row=await engine().status();const {portfolioId,...safe}=row.data;return send(res,200,{installed:true,ledgerReady:true,schedulerConfigured:!!process.env.COINBASE_WORKER_TOKEN,funded:!!portfolioId,plan:activePlan(row.data),state:safe});}
+    try{const row=await engine().status();const {portfolioId,...safe}=row.data;return send(res,200,{installed:true,ledgerReady:true,schedulerConfigured:!!process.env.COINBASE_WORKER_TOKEN,funded:!!portfolioId,plan:activePlan(row.data),state:safe,diagnostics:tradingDiagnostics(row.data)});}
     catch{return send(res,503,{error:'The durable trading ledger is unavailable. Trading cannot start.',installed:true,ledgerReady:false,plan:PLAN});}
    }
 
