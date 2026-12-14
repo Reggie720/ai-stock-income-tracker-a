@@ -97,3 +97,16 @@ test('daily research rotates bounded batches, preserves earlier reports and neve
  for(let i=0;i<RESEARCH_BATCHES.length;i++){await lab.tick();at+=5*60000;}
  assert.deepEqual(seen.flat(),RESEARCH_SYMBOLS);assert.equal(db.peek().data.reports.length,RESEARCH_BATCHES.length);await lab.tick();assert.equal(seen.length,RESEARCH_BATCHES.length);assert.equal(SYMBOLS.includes('NVDA'),false);assert.ok((await lab.read()).researchSymbols.includes('NVDA'));
 });
+
+
+test('off-hours refresh re-studies published batches while respecting the three-attempt daily cap',async()=>{
+ let at=time;const db=store(),seen=[];const lab=createLearningLab({store:db,feed:async()=>feed(at),now:()=>at,tradeStatus:async()=>({history:[]}),research:async({symbols,day})=>{seen.push(symbols.join(','));return {day,aiStatus:'ready',interpretation:{stocks:symbols.map(symbol=>({symbol}))}};}});
+ for(let i=0;i<RESEARCH_BATCHES.length;i++){await lab.tick();at+=5*60000;}
+ for(let i=0;i<RESEARCH_BATCHES.length;i++){at+=3*60*60000;await lab.tick({refreshResearch:true});}
+ assert.equal(seen.length,RESEARCH_BATCHES.length*2);assert.equal(new Set(seen.slice(RESEARCH_BATCHES.length)).size,RESEARCH_BATCHES.length);
+});
+test('prior research sheets are returned as bounded, symbol-matched evidence',async()=>{
+ const {priorResearchEvidence}=await import('./learning-research.js');
+ const rows=priorResearchEvidence([{day:'2026-11-24',at:'2026-11-24T16:00:00Z',aiStatus:'ready',evidence:[{id:'O-quote',type:'price',price:50,asOf:'2026-11-24T15:00:00Z'}],interpretation:{stocks:[{symbol:'O',assessment:'Prior sourced view.',risks:['Risk'],unknowns:['Unknown']},{symbol:'WMT',assessment:'Walmart view.',risks:[],unknowns:[]}]}}],['O']);
+ assert.equal(rows.length,1);assert.equal(rows[0].symbol,'O');assert.equal(rows[0].priorQuote.price,50);assert.equal(rows[0].previousAssessment,'Prior sourced view.');
+});
