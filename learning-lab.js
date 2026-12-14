@@ -113,7 +113,7 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
    try{const t=await tradeStatus();next.tradeResults=botResults(t.history);}catch{next.tradeResults={unavailable:true};}
    const day=session(time).day;
    const covered=new Set(next.reports.filter(r=>r.day===day&&r.aiStatus==='ready').flatMap(r=>r.interpretation?.stocks?.map(x=>x.symbol)||r.symbols||[]));
-   const batch=RESEARCH_BATCHES.find(symbols=>{const key=symbols.join(',');const attempts=next.researchAttempts.filter(x=>x.day===day&&x.batchKey===key),last=attempts.at(-1);return symbols.some(x=>!covered.has(x))&&attempts.length<3&&(!last||time-Date.parse(last.at)>=(refreshResearch?MINUTE:60*MINUTE));});
+   const eligible=RESEARCH_BATCHES.map(symbols=>{const key=symbols.join(','),attempts=next.researchAttempts.filter(x=>x.day===day&&x.batchKey===key),last=attempts.at(-1);return {symbols,key,attempts,last};}).filter(x=>(refreshResearch||x.symbols.some(symbol=>!covered.has(symbol)))&&x.attempts.length<3&&(!x.last||time-Date.parse(x.last.at)>=(refreshResearch?MINUTE:60*MINUTE)));\n   if(refreshResearch)eligible.sort((a,b)=>(Date.parse(a.last?.at||'1970-01-01')||0)-(Date.parse(b.last?.at||'1970-01-01')||0));\n   const batch=eligible[0]?.symbols;
    const lastResearch=next.researchAttempts.at(-1);
    if(research&&batch&&(!lastResearch||time-Date.parse(lastResearch.at)>=(refreshResearch?MINUTE:5*MINUTE))){
     const batchKey=batch.join(',');next.researchAttempts.push({day,batchKey,at:new Date(time).toISOString()});next.researchAttempts=next.researchAttempts.slice(-540);
