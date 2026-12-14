@@ -6,7 +6,7 @@ select cron.schedule('stock-tracker-learning-offhours-v1','0 */3 * * *',$job$
   headers:=jsonb_build_object('Content-Type','application/json',
    'X-Stock-Worker-Time',floor(extract(epoch from now()))::bigint::text,
    'X-Stock-Worker-Signature',encode(extensions.hmac(
-    convert_to(floor(extract(epoch from now()))::bigint::text||E'\\nlearning-lab-v1','UTF8'),
+    convert_to(floor(extract(epoch from now()))::bigint::text||chr(10)||'learning-lab-v1','UTF8'),
     convert_to((select decrypted_secret from vault.decrypted_secrets where name='stock_tracker_coinbase_worker'),'UTF8'),
     'sha256'),'hex')),
   body:='{}'::jsonb,timeout_milliseconds:=120000)
