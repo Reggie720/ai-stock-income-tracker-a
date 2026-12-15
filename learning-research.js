@@ -54,7 +54,7 @@ export function buildOpportunitySignals(evidence=[],now=Date.now()){
 export function summarizeOpportunityLearning(events=[]){
  const groups=new Map();
  for(const event of Array.isArray(events)?events:[])for(const link of event.links||[]){
-  const key=event.category+'|'+link.symbol,group=groups.get(key)||{category:event.category,symbol:link.symbol,linkType:link.linkType,events:0,horizons:{'1d':[],'5d':[],'20d':[]}};
+  const key=event.category+'|'+link.symbol+'|'+link.linkType,group=groups.get(key)||{category:event.category,symbol:link.symbol,linkType:link.linkType,events:0,horizons:{'1d':[],'5d':[],'20d':[]}};
   group.events++;
   for(const h of OPPORTUNITY_HORIZONS){const outcome=link.outcomes?.[h+'d'];if(outcome?.status==='observed'&&Number.isFinite(outcome.returnPct))group.horizons[h+'d'].push(outcome.returnPct);}
   groups.set(key,group);
