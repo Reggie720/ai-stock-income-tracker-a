@@ -269,10 +269,10 @@ test('learning tick persists new opportunity events and later price outcomes in 
  const event={id:'opportunity-persist',sourceType:'government_award_signal',category:'corrections',sourceAt:new Date(time).toISOString(),title:'Prison project',links:[{symbol:'CXW',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
  const lab=createLearningLab({store:db,feed:async()=>feed(clock),tradeStatus:async()=>({history:[],positions:{}}),now:()=>clock,id:()=> 'test-lease',research:async({memory})=>{
   assert.ok(Array.isArray(memory.opportunityLearningLedger));
-  return {day:'2026-11-24',aiStatus:'ready',opportunitySignals:[event],opportunityOutcomeUpdates:[{eventId:event.id,symbol:'CXW',baseline:{sessionDate:'2026-11-24',price:100},outcomes:{'1d':{status:'observed',sessionDate:'2026-11-25',price:101,returnPct:1}}}],evidence:[],interpretation:{stocks:[]}};
+  return {day:'2026-11-24',aiStatus:'ready',opportunitySignals:[event],opportunityOutcomeUpdates:[{eventId:event.id,symbol:'CXW',priceSource:'Yahoo Finance',baseline:{sessionDate:'2026-11-24',price:100,priceSource:'Yahoo Finance'},outcomes:{'1d':{status:'observed',sessionDate:'2026-11-25',price:101,returnPct:1,priceSource:'Yahoo Finance'}}}],evidence:[],interpretation:{stocks:[]}};
  }});
  const result=await lab.tick({refreshResearch:true});assert.equal(result.status,'learning_updated');assert.equal(result.reportStatus,'ready');
- const saved=db.peek().data.opportunityLearning[0];assert.equal(saved.id,event.id);assert.equal(saved.links[0].baseline.price,100);assert.equal(saved.links[0].outcomes['1d'].returnPct,1);
+ const saved=db.peek().data.opportunityLearning[0];assert.equal(saved.id,event.id);assert.equal(saved.links[0].baseline.price,100);assert.equal(saved.links[0].outcomes['1d'].returnPct,1);assert.equal(saved.links[0].priceSource,'Yahoo Finance');
  const view=await lab.read();assert.equal(view.opportunityLearning.eventsTracked,1);assert.equal(view.opportunityLearning.observedOutcomes['1d'],1);
 });
 test('pushed hourly research alerts and their later outcomes become sourced AI learning evidence',()=>{
