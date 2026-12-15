@@ -204,7 +204,7 @@ test('learning tick persists new opportunity events and later price outcomes in 
  let clock=time;const db=store();
  const event={id:'opportunity-persist',sourceType:'government_award_signal',category:'corrections',sourceAt:new Date(time).toISOString(),title:'Prison project',links:[{symbol:'CXW',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
  const lab=createLearningLab({store:db,feed:async()=>feed(clock),tradeStatus:async()=>({history:[],positions:{}}),now:()=>clock,id:()=> 'test-lease',research:async({memory})=>{
-  assert.ok(Array.isArray(memory.opportunityLearning));
+  assert.ok(Array.isArray(memory.opportunityLearningLedger));
   return {day:'2026-11-24',aiStatus:'ready',opportunitySignals:[event],opportunityOutcomeUpdates:[{eventId:event.id,symbol:'CXW',baseline:{sessionDate:'2026-11-24',price:100},outcomes:{'1d':{status:'observed',sessionDate:'2026-11-25',price:101,returnPct:1}}}],evidence:[],interpretation:{stocks:[]}};
  }});
  const result=await lab.tick({refreshResearch:true});assert.equal(result.status,'learning_updated');assert.equal(result.reportStatus,'ready');
