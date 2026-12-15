@@ -24,7 +24,7 @@ function opportunityLinks(item,category){
  const direct=[];
  for(const company of COMPANIES){
   const name=normalizeName(company.name),brands=(company.brands||[]).map(normalizeName).filter(x=>x.length>=4);
-  const recipientLegal=normalizeLegalName(item.recipient),recipientMatch=!!recipientLegal&&(recipientLegal===normalizeLegalName(company.name)||brands.some(x=>recipientLegal===normalizeLegalName(x)));
+  const recipientLegal=normalizeLegalName(item.recipient),recipientMatch=!!recipientLegal&&(recipientLegal===normalizeLegalName(company.name)||recipientLegal.startsWith(normalizeLegalName(company.name)+' ')||brands.some(x=>recipientLegal===normalizeLegalName(x)||recipientLegal.startsWith(normalizeLegalName(x)+' ')));
   const mentionMatch=[name,...brands].filter(x=>x.length>=4).some(term=>(' '+haystack+' ').includes(' '+term+' '));
   if(recipientMatch||mentionMatch)direct.push({symbol:company.symbol,linkType:recipientMatch?'direct_recipient':'direct_mention'});
  }
@@ -39,9 +39,9 @@ export function buildOpportunitySignals(evidence=[],now=Date.now()){
  const rows=[];
  for(const item of (Array.isArray(evidence)?evidence:[])){
   if(!['government_award_signal','government_auction_signal','market_news_article'].includes(item?.type))continue;
-  const sourceAt=item.type==='government_award_signal'?(item.obligationDate||item.asOf||item.startDate):item.type==='government_auction_signal'?(item.startDate||item.asOf):item.asOf;
+  const sourceAt=item.type==='government_award_signal'?(item.asOf||item.obligationDate||item.startDate):item.type==='government_auction_signal'?(item.startDate||item.asOf):item.asOf;
   const at=Date.parse(sourceAt);
-  if(!Number.isFinite(at)||at>now||now-at>90*86400000)continue;
+  if(!Number.isFinite(at)||at>now||now-at>365*86400000)continue;
   const category=opportunityCategory(item),links=opportunityLinks(item,category);
   if(!links.length)continue;
   const sourceKey=item.type==='government_award_signal'?(item.awardId||[item.recipient,item.description,item.obligationDate].join('|'))
