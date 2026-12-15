@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {COMPANIES,RESEARCH_SYMBOLS} from './company-research.js';
 import {createPublicAwardCollector} from './public-award-research.js';
 const clean=(x,n=300)=>typeof x==='string'?x.replace(/[\u0000-\u001f]/g,' ').slice(0,n):null;
@@ -7,6 +8,79 @@ export function relevantHeadline(symbol,headline){
  return terms.some(term=>new RegExp('\\b'+term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').test(headline));
 }
 export function safeSourceUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+
+const OPPORTUNITY_HORIZONS=[1,5,20];
+const normalizeName=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function opportunityCategory(item){
+ const text=normalizeName([item.theme,item.headline,item.description,item.itemName,item.recipient,item.agency].filter(Boolean).join(' '));
+ if(item.type==='government_auction_signal')return 'government_auction';
+ if(/prison|jail|correctional|detention|incarcerat/.test(text))return 'corrections';
+ if(/police|sheriff|law enforcement|public safety|body camera|dispatch|patrol car/.test(text))return 'public_safety';
+ return 'public_project';
+}
+function opportunityLinks(item,category){
+ const recipient=normalizeName(item.recipient),haystack=normalizeName([item.recipient,item.headline,item.description,item.itemName].filter(Boolean).join(' '));
+ const direct=[];
+ for(const company of COMPANIES){
+  const name=normalizeName(company.name),brands=(company.brands||[]).map(normalizeName).filter(x=>x.length>=4);
+  const recipientMatch=!!recipient&&(recipient===name||brands.includes(recipient));
+  const mentionMatch=[name,...brands].filter(x=>x.length>=4).some(term=>(' '+haystack+' ').includes(' '+term+' '));
+  if(recipientMatch||mentionMatch)direct.push({symbol:company.symbol,linkType:recipientMatch?'direct_recipient':'direct_mention'});
+ }
+ if(direct.length)return [...new Map(direct.map(x=>[x.symbol,x])).values()].slice(0,4);
+ const proxies=category==='corrections'?['CXW','GEO']
+  :category==='public_safety'?(/vehicle|fleet|patrol car/.test(haystack)?['F','GM','PCAR','AXON']:['AXON','MSI','TYL','CLBT'])
+  :category==='government_auction'?['RBA','CPRT','URI','CAT','DE','PCAR']
+  :[];
+ return proxies.map(symbol=>({symbol,linkType:'sector_proxy'})).filter(x=>RESEARCH_SYMBOLS.includes(x.symbol));
+}
+export function buildOpportunitySignals(evidence=[],now=Date.now()){
+ const rows=[];
+ for(const item of (Array.isArray(evidence)?evidence:[])){
+  if(!['government_award_signal','government_auction_signal','market_news_article'].includes(item?.type))continue;
+  const sourceAt=item.asOf||item.obligationDate||item.startDate;
+  const at=Date.parse(sourceAt);
+  if(!Number.isFinite(at)||at>now||now-at>90*86400000)continue;
+  const category=opportunityCategory(item),links=opportunityLinks(item,category);
+  if(!links.length)continue;
+  const sourceKey=item.type==='government_award_signal'?(item.awardId||[item.recipient,item.description,item.obligationDate].join('|'))
+   :item.type==='government_auction_signal'?[item.saleNo,item.lotNo].join('|'):(item.articleUrl||item.url||item.headline);
+  const id='opportunity-'+createHash('sha256').update(item.type+'|'+sourceKey).digest('hex').slice(0,24);
+  rows.push({id,sourceType:item.type,category,sourceAt:new Date(at).toISOString(),sourceId:String(item.awardId||item.saleNo&&item.lotNo&&item.saleNo+'-'+item.lotNo||item.id||'').slice(0,120),title:clean(item.headline||item.itemName||item.description||item.theme||item.recipient||'Public-sector opportunity',220),recipient:clean(item.recipient,140),agency:clean(item.agency,120),theme:clean(item.theme,160),sourceUrl:safeSourceUrl(item.articleUrl||item.url),links:links.map(x=>({...x,baseline:null,outcomes:{}}))});
+ }
+ return [...new Map(rows.map(x=>[x.id,x])).values()].slice(0,100);
+}
+export function summarizeOpportunityLearning(events=[]){
+ const groups=new Map();
+ for(const event of Array.isArray(events)?events:[])for(const link of event.links||[]){
+  const key=event.category+'|'+link.symbol,group=groups.get(key)||{category:event.category,symbol:link.symbol,linkType:link.linkType,events:0,horizons:{'1d':[],'5d':[],'20d':[]}};
+  group.events++;
+  for(const h of OPPORTUNITY_HORIZONS){const outcome=link.outcomes?.[h+'d'];if(outcome?.status==='observed'&&Number.isFinite(outcome.returnPct))group.horizons[h+'d'].push(outcome.returnPct);}
+  groups.set(key,group);
+ }
+ return [...groups.values()].map(g=>({category:g.category,symbol:g.symbol,linkType:g.linkType,eventCount:g.events,horizons:Object.fromEntries(OPPORTUNITY_HORIZONS.map(h=>{const a=g.horizons[h+'d'];return [h+'d',{observed:a.length,positive:a.filter(x=>x>0).length,positiveFraction:a.length?a.filter(x=>x>0).length/a.length:null,averageReturnPct:a.length?a.reduce((s,x)=>s+x,0)/a.length:null}];}))})).sort((a,b)=>b.eventCount-a.eventCount).slice(0,18);
+}
+async function collectOpportunityOutcomeUpdates(events,provider,now){
+ const pending=(Array.isArray(events)?events:[]).filter(event=>(event.links||[]).some(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))));
+ const symbols=[...new Set(pending.flatMap(event=>(event.links||[]).filter(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))).map(link=>link.symbol)))].slice(0,10);
+ const quotes=new Map(),status=[];
+ for(const symbol of symbols){
+  const dates=pending.filter(event=>(event.links||[]).some(link=>link.symbol===symbol)).map(event=>Date.parse(event.sourceAt)).filter(Number.isFinite);
+  if(!dates.length)continue;
+  try{const candle=await provider('stock/candle',{symbol,resolution:'D',from:Math.floor((Math.min(...dates)-86400000)/1000),to:Math.floor(now/1000)});if(candle?.s==='ok'&&Array.isArray(candle.t)&&Array.isArray(candle.c)&&candle.t.length===candle.c.length)quotes.set(symbol,candle);status.push({symbol,status:quotes.has(symbol)?'available':'no_data'});}
+  catch{status.push({symbol,status:'unavailable'});}
+ }
+ const updates=[];
+ for(const event of pending)for(const link of (event.links||[])){
+  const candle=quotes.get(link.symbol);if(!candle)continue;
+  const days=candle.t.map((t,i)=>({at:Number(t)*1000,price:Number(candle.c[i])})).filter(x=>Number.isFinite(x.at)&&Number.isFinite(x.price)&&x.price>0).sort((a,b)=>a.at-b.at);
+  const baselineIndex=days.findIndex(x=>x.at>=Date.parse(event.sourceAt));if(baselineIndex<0)continue;
+  const baseline=days[baselineIndex],outcomes={};
+  for(const h of OPPORTUNITY_HORIZONS){if(link.outcomes?.[h+'d']?.status==='observed')continue;const target=days[baselineIndex+h];if(!target)continue;outcomes[h+'d']={status:'observed',sessionDate:new Date(target.at).toISOString().slice(0,10),price:target.price,returnPct:100*(target.price/baseline.price-1)};}
+  if(Object.keys(outcomes).length||!link.baseline)updates.push({eventId:event.id,symbol:link.symbol,baseline:{sessionDate:new Date(baseline.at).toISOString().slice(0,10),price:baseline.price},outcomes});
+ }
+ return {updates,status,checkedSymbols:symbols.length};
+}
 export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
  if(!value||typeof value.summary!=='string'||value.summary.length>1600||/https?:\/\//i.test(value.summary)||!Array.isArray(value.stocks))throw Error('Invalid AI note');
  const ids=new Set(evidence.map(x=>x.id)),evidenceById=new Map(evidence.map(x=>[x.id,x])),seen=new Set();
