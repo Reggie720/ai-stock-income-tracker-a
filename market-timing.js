@@ -32,7 +32,7 @@ function intraday(stock,now){
  const prices=unique.map(x=>x.price),low=Math.min(...prices),high=Math.max(...prices),last=prices.at(-1),last3=prices.slice(-3);
  return {ready:true,samples:unique.length,spanMinutes:span,returnPct:pct(last,prices[0]),drawdownPct:pct(last,high),reboundPct:pct(last,low),lastThreeRising:last3[0]<last3[1]&&last3[1]<last3[2],lastThreeFalling:last3[0]>last3[1]&&last3[1]>last3[2],quoteAt:stock.quoteAt};
 }
-function evaluate(symbol,stock,dailyHistory,now){
+function evaluate(symbol,stock,dailyHistory,now,positions={}){
  const daily=cleanDaily(dailyHistory,symbol,stock,now),prices=daily.map(x=>x.price),current=finite(stock?.quote)&&stock.quote>0&&Number.isFinite(Date.parse(stock.quoteAt))&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE?stock.quote:prices.at(-1)??null;
  const ready=!!current&&daily.length>0,quoteFresh=!!stock?.quoteAt&&Number.isFinite(Date.parse(stock.quoteAt))&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE,fast=intraday(stock,now),rsi7=rsi(prices,7),rsi14=rsi(prices,14),ema5=ema(prices,5),ema10=ema(prices,10),ema20=ema(prices,20);
  const high5=prices.length>=5?Math.max(...prices.slice(-5)):null,high20=prices.length>=20?Math.max(...prices.slice(-20)):null;
@@ -47,13 +47,17 @@ function evaluate(symbol,stock,dailyHistory,now){
  const monthlyReady=quoteFresh&&daily.length>=21&&monthlyDrawdown!==null&&monthlyDrawdown<=-2&&oneDay!==null&&oneDay>0&&dailyReversal&&rsi14!==null&&rsi14<=55;
  if(!quoteFresh)reasons.monthly.push('Current quote is stale');else if(daily.length<21)reasons.monthly.push('Need at least 21 daily sessions');else if(!monthlyReady)reasons.monthly.push('No confirmed monthly pullback and reversal');
  const trend=ema5!==null&&ema20!==null?(ema5>ema20?'up':ema5<ema20?'down':'flat'):'insufficient_history';
- return {symbol,asOf:stock?.quoteAt|| (daily.at(-1)?new Date(daily.at(-1).at).toISOString():null),price:current,dailySessions:daily.length,indicators:{oneDayReturnPct:oneDay,fiveDayReturnPct:fiveDay,twentyDayReturnPct:twentyDay,rsi7,rsi14,weeklyDrawdownPct:weeklyDrawdown,monthlyDrawdownPct:monthlyDrawdown,rsi14,ema5,ema10,ema20,trend},fast:{status:fastReady?'WATCH_BUY':'WAIT',horizon:'intraday',samples:fast.samples,spanMinutes:fast.spanMinutes??null,returnPct:fast.returnPct??null,drawdownPct:fast.drawdownPct??null,reboundPct:fast.reboundPct??null,reasons:reasons.fast},weekly:{status:weeklyReady?'WATCH_BUY':'WAIT',horizon:'weekly',reasons:reasons.weekly},monthly:{status:monthlyReady?'WATCH_BUY':'WAIT',horizon:'monthly',reasons:reasons.monthly},dataQuality:{dailyHistoryReady:daily.length>=21,intradayReady:fast.ready,quoteFresh},label:'Research watch only. Not an order instruction; no trade is placed.'};
+ const position=positions?.[symbol+'-USD'],quantity=Number(position?.quantity),cost=Number(position?.costCents)/100,marketValue=finite(quantity)&&quantity>0&&current?quantity*current:null,positionReturnPct=finite(cost)&&cost>0&&marketValue!==null?100*(marketValue/cost-1):null;
+ const dailyFalling=last3.length===3&&last3[0]>last3[1]&&last3[1]>last3[2],turningDown=fast.ready?fast.lastThreeFalling:dailyFalling;
+ let exitStatus='NO_POSITION',exitReasons=['No open bot position'];
+ if(position){if(!quoteFresh){exitStatus='WAIT_STALE';exitReasons=['Wait for a fresh quote before evaluating an exit'];}else if(positionReturnPct===null){exitStatus='UNAVAILABLE';exitReasons=['Position cost or quantity is unavailable'];}else if(positionReturnPct<=-5){exitStatus='RISK_REVIEW';exitReasons=['Loss threshold reached; review risk rather than forcing a profitable exit'];}else if(positionReturnPct>=5||(positionReturnPct>=2&&turningDown)){exitStatus='WATCH_SELL';exitReasons=[positionReturnPct>=5?'Position is up at least 5%':'Position is up at least 2% and short-term momentum is turning down'];}else{exitStatus='HOLD';exitReasons=['No confirmed profitable exit condition'];}}
+ return {symbol,asOf:stock?.quoteAt|| (daily.at(-1)?new Date(daily.at(-1).at).toISOString():null),price:current,dailySessions:daily.length,indicators:{oneDayReturnPct:oneDay,fiveDayReturnPct:fiveDay,twentyDayReturnPct:twentyDay,rsi7,rsi14,weeklyDrawdownPct:weeklyDrawdown,monthlyDrawdownPct:monthlyDrawdown,rsi14,ema5,ema10,ema20,trend},fast:{status:fastReady?'WATCH_BUY':'WAIT',horizon:'intraday',samples:fast.samples,spanMinutes:fast.spanMinutes??null,returnPct:fast.returnPct??null,drawdownPct:fast.drawdownPct??null,reboundPct:fast.reboundPct??null,reasons:reasons.fast},weekly:{status:weeklyReady?'WATCH_BUY':'WAIT',horizon:'weekly',reasons:reasons.weekly},monthly:{status:monthlyReady?'WATCH_BUY':'WAIT',horizon:'monthly',reasons:reasons.monthly},exit:{status:exitStatus,returnPct:positionReturnPct,marketValue,quantity:finite(quantity)?quantity:null,cost:finite(cost)?cost:null,reasons:exitReasons},dataQuality:{dailyHistoryReady:daily.length>=21,intradayReady:fast.ready,quoteFresh},label:'Research watch only. Not an order instruction; no trade is placed.'};
 }
-export function buildMarketTimingBoard({dailyHistory=[],stocks=[],now=Date.now()}={}){
- const board=(Array.isArray(stocks)?stocks:[]).map(stock=>evaluate(stock.symbol,stock,dailyHistory,now));
- return {asOf:new Date(now).toISOString(),marketOpen:session(now).open,stocks:board,counts:{fast:board.filter(x=>x.fast.status==='WATCH_BUY').length,weekly:board.filter(x=>x.weekly.status==='WATCH_BUY').length,monthly:board.filter(x=>x.monthly.status==='WATCH_BUY').length},requirements:{fast:'Fresh quote plus at least 30 minutes of clean intraday samples, a measured dip, and a confirmed rebound.',weekly:'At least 8 daily sessions, a 1% pullback from the recent 5-session high, and a daily reversal.',monthly:'At least 21 daily sessions, a 2% pullback from the recent 20-session high, and a daily reversal.'},limits:'Only observed prices are used. No volume, order-book spread, full news article, or guaranteed turning point is available. Insufficient history means WAIT, not a guessed signal.'};
+export function buildMarketTimingBoard({dailyHistory=[],stocks=[],now=Date.now(),positions={}}={}){
+ const board=(Array.isArray(stocks)?stocks:[]).map(stock=>evaluate(stock.symbol,stock,dailyHistory,now,positions));
+ return {asOf:new Date(now).toISOString(),marketOpen:session(now).open,stocks:board,counts:{fast:board.filter(x=>x.fast.status==='WATCH_BUY').length,weekly:board.filter(x=>x.weekly.status==='WATCH_BUY').length,monthly:board.filter(x=>x.monthly.status==='WATCH_BUY').length,sell:board.filter(x=>x.exit.status==='WATCH_SELL').length,riskReview:board.filter(x=>x.exit.status==='RISK_REVIEW').length},requirements:{fast:'Fresh quote plus at least 30 minutes of clean intraday samples, a measured dip, and a confirmed rebound.',weekly:'At least 8 daily sessions, a 1% pullback from the recent 5-session high, and a daily reversal.',monthly:'At least 21 daily sessions, a 2% pullback from the recent 20-session high, and a daily reversal.'},limits:'Only observed prices are used. No volume, order-book spread, full news article, or guaranteed turning point is available. Insufficient history means WAIT, not a guessed signal.'};
 }
-export function advanceTimingLearning(input,feed,now){
+export function advanceTimingLearning(input,feed,now,positions={}){
  const observations=structuredClone(Array.isArray(input?.timingObservations)?input.timingObservations:[]);
  const rows=Array.isArray(feed?.dailyHistory)?feed.dailyHistory:[];
  for(const o of observations){
@@ -66,7 +70,7 @@ export function advanceTimingLearning(input,feed,now){
   }
   if(o.outcomes['1d']&&o.outcomes['5d']&&o.outcomes['20d'])o.status='scored';
  }
- const board=buildMarketTimingBoard({dailyHistory:rows,stocks:feed?.stocks||[],now});
+ const board=buildMarketTimingBoard({dailyHistory:rows,stocks:feed?.stocks||[],now,positions});
  const marketOpen=feed?.marketHours?.open===true||session(now).open;
  if(marketOpen&&feed?.monitor?.enabled===true){
   for(const item of board.stocks){
