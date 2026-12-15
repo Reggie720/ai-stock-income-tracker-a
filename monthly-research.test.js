@@ -3,7 +3,7 @@ import {monthlyPlan,monthlyResearch} from './monthly-research.js';
 import {COMPANIES,RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
 import {PLAN} from './trading-engine.js';
 test('research universe covers requested brands, all groups, and no additional live permissions',()=>{
- assert.equal(RESEARCH_SYMBOLS.length,31);assert.equal(new Set(RESEARCH_SYMBOLS).size,31);assert.ok(RESEARCH_SYMBOLS.length<=40);assert.ok(RESEARCH_BATCHES.every(x=>x.length<=6));assert.deepEqual(RESEARCH_BATCHES.flat(),RESEARCH_SYMBOLS);
+ assert.ok(RESEARCH_SYMBOLS.length>=160);assert.equal(new Set(RESEARCH_SYMBOLS).size,RESEARCH_SYMBOLS.length);assert.ok(RESEARCH_BATCHES.every(x=>x.length<=24));assert.deepEqual(RESEARCH_BATCHES.flat(),RESEARCH_SYMBOLS);
  for(const symbol of ['KR','DLTR','DG','SUNB','WMT','ECHO','CAT','WM','XOM','LNG','NVDA','AAPL','MSFT','CRUS','LOGI'])assert.ok(RESEARCH_SYMBOLS.includes(symbol));
  assert.ok(COMPANIES.find(c=>c.symbol==='KR').brands.includes("Fry's"));assert.ok(COMPANIES.find(c=>c.symbol==='ECHO').brands.includes('Boost Mobile'));assert.equal(PLAN.products.includes('NVDA-USD'),false);assert.equal(PLAN.budget,'2.00');
 });
