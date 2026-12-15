@@ -18,7 +18,7 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   assert.equal(report.selectedNewsThemes, 6);
   assert.equal(report.newsSourceStatus.length, 6);
   assert.equal(PUBLIC_NEWS_THEMES.length, 24);
-  assert.equal(report.schemaVersion, 5);
+  assert.equal(report.schemaVersion, 6);
   assert.equal(report.requestedThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.successfulThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.period.endDate, '2026-12-15');
