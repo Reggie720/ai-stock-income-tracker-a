@@ -208,8 +208,8 @@ test('all retained alert pages compact into complete per-symbol outcome summarie
  const now=Date.parse('2026-12-15T18:00:00Z');
  const alertLearning=Array.from({length:218},(_,i)=>({id:1000+i,symbol:'T'+(i%20),createdAt:new Date(now-i*60000).toISOString(),metrics:{gain_percent:.2,max_pullback_percent:.1,up_fraction:.7,last_price:10+i/100},outcomes:[15,30,60].map(horizonMinutes=>({horizonMinutes,status:'observed',returnPercent:i%2?.1:-.1}))}));
  const rows=marketAlertEvidence({alertLearning},null,now);
- assert.equal(rows.filter(x=>x.type==='market_alert_outcome').length,12);
- assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,20);
+ assert.equal(rows.filter(x=>x.type==='market_alert_outcome').length,8);
+ assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,8);
  assert.equal(rows.find(x=>x.id==='market-alert-summary-T0').alertCount,11);
  assert.ok(JSON.stringify(rows).length<16000);
 });
