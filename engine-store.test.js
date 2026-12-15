@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createEngineStore} from './engine-store.js';import {emptyEngine} from './trading-engine.js';
+import {createEngineStore,canonical} from './engine-store.js';import {emptyEngine} from './trading-engine.js';
+test('canonical signatures match JSON serialization when object fields are undefined',()=>{const value={z:undefined,a:1,arr:[undefined,{drop:undefined,keep:2}]};assert.equal(canonical(value),'{"a":1,"arr":[null,{"keep":2}]}');});
 test('state is signed with server-only key, bound to version, never accepted after tampering or replay',async()=>{
  const original=globalThis.fetch;let row={version:0,data:emptyEngine()};const sent=[];
  globalThis.fetch=async(url,opts)=>{
