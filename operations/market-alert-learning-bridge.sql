@@ -32,7 +32,7 @@ begin
  definition := replace(definition,marker,replacement);
  execute definition;
  end if;
-end $;
+end $$;
 -- Refresh the existing monitor snapshot; this does not create alerts or submit orders.
 select tracker_monitor.refresh_monitor_feed(now());
 -- Verification: latest monitor snapshot must contain alert history and learning summary.
