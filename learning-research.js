@@ -81,6 +81,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    if(item.type==='price')return {...base,price:item.price,stale:item.stale,source:item.source};
    if(item.type==='government_award_signal')return {...base,theme:item.theme,awardFamily:item.awardFamily,awardId:item.awardId,recipient:item.recipient,agency:item.agency,awardAmount:item.awardAmount,totalOutlays:item.totalOutlays,subsidyCost:item.subsidyCost,description:item.description,obligationDate:item.obligationDate,startDate:item.startDate,endDate:item.endDate,performanceStateCode:item.performanceStateCode,naics:item.naics,psc:item.psc};
    if(item.type==='market_news_article')return {...base,theme:item.theme,headline:item.headline,publisher:item.publisher};
+   if(item.type==='government_auction_signal')return {...base,saleNo:item.saleNo,lotNo:item.lotNo,itemName:item.itemName,description:item.description,agency:item.agency,status:item.status,state:item.state,reserve:item.reserve,highBid:item.highBid,source:item.source,url:item.url};
    if(item.type==='prior_research_sheet')return {...base,day:item.day,previousAssessment:item.previousAssessment,previousRisks:item.previousRisks,previousUnknowns:item.previousUnknowns,priorQuote:item.priorQuote};
    if(item.type==='historical_research_archive_summary')return {...base,sheetCount:item.sheetCount,firstDay:item.firstDay,latestDay:item.latestDay,biasCounts:item.biasCounts,recentHistory:item.recentHistory};
    return base;
