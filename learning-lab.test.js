@@ -209,14 +209,14 @@ test('opportunity outcomes score later 1, 5 and 20 session closes without callin
 });
 
 
-test('unavailable opportunity quote checks retry after ten minutes and preserve the failure reason',async()=>{
+test('unavailable opportunity quote checks retry after five minutes and preserve the failure reason',async()=>{
  const now=Date.parse('2026-12-15T22:00:00Z');
  const events=[{id:'opportunity-AXON',sourceAt:'2026-12-10T00:00:00.000Z',links:[{symbol:'AXON',outcomes:{}}]},{id:'opportunity-CXW',sourceAt:'2026-12-10T00:00:00.000Z',links:[{symbol:'CXW',outcomes:{}}]}];
- const recent={AXON:{at:new Date(now-5*60000).toISOString(),status:'unavailable'},CXW:{at:new Date(now-5*60000).toISOString(),status:'available'}};
+ const recent={AXON:{at:new Date(now-4*60000).toISOString(),status:'unavailable'},CXW:{at:new Date(now-5*60000).toISOString(),status:'available'}};
  let calls=0;
  const skipped=await collectOpportunityOutcomeUpdates(events,async()=>{calls++;throw Error('Finnhub HTTP 429');},now,recent);
  assert.equal(skipped.checkedSymbols,0);assert.equal(calls,0);
- const retried=await collectOpportunityOutcomeUpdates(events,async()=>{calls++;throw Error('Finnhub HTTP 429');},now+11*60000,recent);
+ const retried=await collectOpportunityOutcomeUpdates(events,async()=>{calls++;throw Error('Finnhub HTTP 429');},now+2*60000,recent);
  assert.equal(retried.checkedSymbols,1);assert.equal(calls,1);assert.equal(retried.status[0].symbol,'AXON');assert.equal(retried.status[0].errorMessage,'Finnhub HTTP 429');
 });
 test('AI receives compact ticker-specific opportunity outcome evidence without unrelated symbols',async()=>{
