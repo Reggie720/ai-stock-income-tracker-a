@@ -38,14 +38,14 @@ function opportunityLinks(item,category){
 export function buildOpportunitySignals(evidence=[],now=Date.now()){
  const rows=[];
  for(const item of (Array.isArray(evidence)?evidence:[])){
-  if(!['government_award_signal','government_auction_signal','market_news_article'].includes(item?.type))continue;
+  if(!['government_award_signal','government_auction_signal','market_news_article','sam_project_signal'].includes(item?.type))continue;
   const sourceAt=item.type==='government_award_signal'?(item.asOf||item.obligationDate||item.startDate):item.type==='government_auction_signal'?(item.startDate||item.asOf):item.asOf;
   const at=Date.parse(sourceAt);
   if(!Number.isFinite(at)||at>now||now-at>365*86400000)continue;
   const category=opportunityCategory(item),links=opportunityLinks(item,category);
   if(!links.length)continue;
   const sourceKey=item.type==='government_award_signal'?(item.awardId||[item.recipient,item.description,item.obligationDate].join('|'))
-   :item.type==='government_auction_signal'?[item.saleNo,item.lotNo].join('|'):(item.articleUrl||item.url||item.headline);
+   :item.type==='government_auction_signal'?[item.saleNo,item.lotNo].join('|'):item.type==='sam_project_signal'?(item.noticeId||item.id):(item.articleUrl||item.url||item.headline);
   const id='opportunity-'+createHash('sha256').update(item.type+'|'+sourceKey).digest('hex').slice(0,24);
   rows.push({id,sourceType:item.type,category,sourceAt:new Date(at).toISOString(),sourceId:String(item.awardId||item.saleNo&&item.lotNo&&item.saleNo+'-'+item.lotNo||item.id||'').slice(0,120),title:clean(item.headline||item.itemName||item.description||item.theme||item.recipient||'Public-sector opportunity',220),recipient:clean(item.recipient,140),agency:clean(item.agency,120),theme:clean(item.theme,160),sourceUrl:safeSourceUrl(item.articleUrl||item.url),links:links.map(x=>({...x,baseline:null,outcomes:{}}))});
  }
@@ -131,7 +131,7 @@ export function marketAlertEvidence(feed,symbols=null,now=Date.now()){
  return [...summaries,...global];
 }
 export function createResearchCollector({env=process.env,request=fetch,marketNewsDelayMs=1200}={}){
- const collectPublicAwards=createPublicAwardCollector({request,newsDelayMs:marketNewsDelayMs});
+ const collectPublicAwards=createPublicAwardCollector({request,newsDelayMs:marketNewsDelayMs,env});
  async function provider(path,params){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Source unavailable');return r.json();}
  return async function research({feed,memory,day,now,symbols=RESEARCH_SYMBOLS}){
   const slot=Math.floor(now/(3*60*60*1000)),batchSize=Math.min(24,Math.max(1,symbols.length)),batchCount=Math.max(1,Math.ceil(symbols.length/batchSize)),batchStart=(slot%batchCount)*batchSize;
@@ -170,7 +170,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    }));
    rows.push(...batchRows);
   }
-  let marketOpportunityResearch={source:'USAspending.gov',newsSource:'GDELT DOC 2.0',requestedThemes:0,successfulThemes:0,awardCount:0,newsCount:0,sourceStatus:[],newsSourceStatus:[],period:null,slot:awardSlot,evidence:[]};
+  let marketOpportunityResearch={source:'USAspending.gov',newsSource:'GDELT DOC 2.0',requestedThemes:0,successfulThemes:0,awardCount:0,newsCount:0,sourceStatus:[],newsSourceStatus:[],samSourceStatus:{status:'unavailable',returned:0,reason:'missing_api_key'},samOpportunityCount:0,period:null,slot:awardSlot,evidence:[]};
   if(cachedMarketOpportunity){marketOpportunityResearch={...cachedMarketOpportunity.marketOpportunityResearch,cacheReused:true,evidence:cachedMarketOpportunity.evidence.filter(x=>typeof x?.id==='string'&&(x.id.startsWith('market-award-')||x.id.startsWith('market-news-')||x.id.startsWith('market-auction-')))};evidence.push(...marketOpportunityResearch.evidence);}
   else{const freshMarketOpportunity=await publicOpportunityPromise;if(freshMarketOpportunity){marketOpportunityResearch=freshMarketOpportunity;marketOpportunityResearch.slot=awardSlot;evidence.push(...marketOpportunityResearch.evidence);}}
   const opportunitySignals=buildOpportunitySignals(marketOpportunityResearch.evidence||[],now);
@@ -188,6 +188,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    if(item.type==='price')return {...base,price:item.price,stale:item.stale,source:item.source};
    if(item.type==='government_award_signal')return {...base,theme:item.theme,awardFamily:item.awardFamily,awardId:item.awardId,recipient:item.recipient,agency:item.agency,awardAmount:item.awardAmount,totalOutlays:item.totalOutlays,subsidyCost:item.subsidyCost,description:item.description,obligationDate:item.obligationDate,startDate:item.startDate,endDate:item.endDate,performanceStateCode:item.performanceStateCode,naics:item.naics,psc:item.psc};
    if(item.type==='market_news_article')return {...base,theme:item.theme,headline:item.headline,publisher:item.publisher};
+   if(item.type==='sam_project_signal')return {...base,noticeId:item.noticeId,theme:item.theme,headline:item.headline,agency:item.agency,recipient:item.recipient,awardId:item.awardId,awardAmount:item.awardAmount,awardDate:item.awardDate,procurementType:item.procurementType,responseDeadline:item.responseDeadline,naics:item.naics,classificationCode:item.classificationCode,performanceStateCode:item.performanceStateCode,source:item.source,url:item.url};
    if(item.type==='government_auction_signal')return {...base,saleNo:item.saleNo,lotNo:item.lotNo,itemName:item.itemName,description:item.description,agency:item.agency,status:item.status,state:item.state,startDate:item.startDate,endDate:item.endDate,biddersCount:item.biddersCount,reserve:item.reserve,highBid:item.highBid,source:item.source,url:item.url};
    if(item.type==='market_alert_outcome')return {...base,source:item.source,ruleVersion:item.ruleVersion,signal:item.signal,outcomes:item.outcomes,feedback:item.feedback};
    if(item.type==='market_alert_symbol_summary')return {...base,alertCount:item.alertCount,horizons:item.horizons};
