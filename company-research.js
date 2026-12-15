@@ -171,7 +171,7 @@ export const COMPANIES = [
  {symbol:"BLDR",name:"Builders FirstSource",brands:["Builders FirstSource"],group:"Building products and construction supply",source:"https://investors.bldr.com/",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
  {symbol:"IBP",name:"Installed Building Products",brands:["Installed Building Products"],group:"Residential and commercial building services",source:"https://investors.installedbuildingproducts.com/",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
  {symbol:"EXP",name:"Eagle Materials",brands:["Eagle Materials"],group:"Cement and construction materials",source:"https://ir.eaglematerials.com/",coinbaseCatalog:'Not checked; research only',catalogChecked:null}
-];
+,
  {symbol:"SPY",name:"SPDR S&P 500 ETF Trust",brands:["SPDR S&P 500 ETF Trust"],group:"ETF: broad US market",source:"https://www.ssga.com/us/en/individual/etfs/funds/spdr-sp-500-etf-trust-spy",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
  {symbol:"VOO",name:"Vanguard S&P 500 ETF",brands:["Vanguard S&P 500 ETF"],group:"ETF: broad US market",source:"https://investor.vanguard.com/investment-products/etfs/profile/voo",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
  {symbol:"VTI",name:"Vanguard Total Stock Market ETF",brands:["Vanguard Total Stock Market ETF"],group:"ETF: total US market",source:"https://investor.vanguard.com/investment-products/etfs/profile/vti",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
@@ -221,6 +221,7 @@ export const COMPANIES = [
  {symbol:"AMAT",name:"Applied Materials",brands:["Applied Materials"],group:"Semiconductor manufacturing equipment",source:"https://ir.appliedmaterials.com/",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
  {symbol:"KLAC",name:"KLA Corporation",brands:["KLA Corporation"],group:"Semiconductor process control equipment",source:"https://ir.kla.com/",coinbaseCatalog:'Not checked; research only',catalogChecked:null},
  {symbol:"ARM",name:"Arm Holdings",brands:["Arm Holdings"],group:"Semiconductor IP and compute architecture",source:"https://investors.arm.com/",coinbaseCatalog:'Not checked; research only',catalogChecked:null}
+];
 export const COMPANY_SYMBOLS=COMPANIES.map(x=>x.symbol);
 export const RESEARCH_SYMBOLS=[...new Set(['SGOV','JEPI','DIVO','O',...COMPANY_SYMBOLS])];
 export const RESEARCH_BATCHES=Array.from({length:Math.ceil(RESEARCH_SYMBOLS.length/24)},(_,i)=>RESEARCH_SYMBOLS.slice(i*24,i*24+24));
