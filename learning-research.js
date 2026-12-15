@@ -14,8 +14,10 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
   if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!n.evidenceIds.length||n.evidenceIds.some(id=>!ids.has(id)||(id!=='memory'&&!id.startsWith(n.symbol+'-')&&!id.startsWith('market-award-')&&!id.startsWith('market-news-')))||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Unsupported AI claim sources');
   if(n.priceBias!==undefined&&!['bullish','bearish','neutral','not_enough_evidence'].includes(n.priceBias))throw Error('Invalid price bias');if(n.horizon!==undefined&&!['intraday','1d','1w','1m','unspecified'].includes(n.horizon))throw Error('Invalid forecast horizon');seen.add(n.symbol);return {symbol:n.symbol,assessment:clean(n.assessment,1000),priceBias:n.priceBias||'not_enough_evidence',horizon:n.horizon||'unspecified',evidenceIds:[...new Set(n.evidenceIds)],risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
  });
- if(seen.size!==symbols.length){const missing=symbols.filter(symbol=>!seen.has(symbol));throw Error('Research note covered '+seen.size+'/'+symbols.length+'; missing '+missing.slice(0,8).join(','));}
- return {summary:clean(value.summary,1600),stocks,label:'AI interpretation of supplied evidence; not a verified prediction or an order instruction'};
+ const missing=symbols.filter(symbol=>!seen.has(symbol));
+ for(const symbol of missing)stocks.push({symbol,assessment:'The AI did not return a complete assessment; current evidence is insufficient for a directional view.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['memory'],risks:[],unknowns:['No complete AI assessment was returned for this instrument.']});
+ const summary=clean(value.summary,1600);
+ return {summary:clean(missing.length?summary+' '+missing.length+' instrument(s) were conservatively marked insufficient because the AI omitted them.':summary,1600),stocks,label:'AI interpretation of supplied evidence; not a verified prediction or an order instruction'};
 }
 export function priorResearchEvidence(reports=[],symbols=RESEARCH_SYMBOLS){
  const out=[];
