@@ -61,7 +61,7 @@ export function summarizeOpportunityLearning(events=[]){
  }
  return [...groups.values()].map(g=>({category:g.category,symbol:g.symbol,linkType:g.linkType,eventCount:g.events,horizons:Object.fromEntries(OPPORTUNITY_HORIZONS.map(h=>{const a=g.horizons[h+'d'];return [h+'d',{observed:a.length,positive:a.filter(x=>x>0).length,positiveFraction:a.length?a.filter(x=>x>0).length/a.length:null,averageReturnPct:a.length?a.reduce((s,x)=>s+x,0)/a.length:null}];}))})).sort((a,b)=>b.eventCount-a.eventCount).slice(0,18);
 }
-export async function collectOpportunityOutcomeUpdates(events,provider,now,lastChecked={}){
+export async function collectOpportunityOutcomeUpdates(events,provider,now,lastChecked={},fallbackProvider=null){
  const pending=(Array.isArray(events)?events:[]).filter(event=>(event.links||[]).some(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))));
  const allSymbols=[...new Set(pending.flatMap(event=>(event.links||[]).filter(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))).map(link=>link.symbol)))].filter(symbol=>{
   const last=lastChecked?.[symbol],at=Date.parse(typeof last==='string'?last:last?.at);
@@ -74,20 +74,28 @@ export async function collectOpportunityOutcomeUpdates(events,provider,now,lastC
  const fetched=await Promise.all(symbols.map(async symbol=>{
   const dates=pending.filter(event=>(event.links||[]).some(link=>link.symbol===symbol)).map(event=>Date.parse(event.sourceAt)).filter(Number.isFinite);
   if(!dates.length)return {symbol,status:'no_events'};
+  const from=Math.floor((Math.min(...dates)-86400000)/1000),to=Math.floor(now/1000);
+  let candle=null,source='Finnhub',primaryError=null;
   try{
-   const candle=await provider('stock/candle',{symbol,resolution:'D',from:Math.floor((Math.min(...dates)-86400000)/1000),to:Math.floor(now/1000)},15000);
-   return {symbol,candle,status:candle?.s==='ok'&&Array.isArray(candle.t)&&Array.isArray(candle.c)&&candle.t.length===candle.c.length?'available':'no_data'};
-  }catch(error){return {symbol,status:'unavailable',errorType:String(error?.name||'Error').slice(0,60),errorMessage:String(error?.message||'Price history request failed').slice(0,160)};}
+   candle=await provider('stock/candle',{symbol,resolution:'D',from,to},15000);
+   if(!(candle?.s==='ok'&&Array.isArray(candle.t)&&Array.isArray(candle.c)&&candle.t.length===candle.c.length))throw Error('Finnhub returned no daily candles');
+  }catch(error){
+   primaryError=error;
+   if(!fallbackProvider)return {symbol,status:'unavailable',errorType:String(error?.name||'Error').slice(0,60),errorMessage:String(error?.message||'Price history request failed').slice(0,160)};
+   try{const fallback=await fallbackProvider(symbol,from,to);candle=fallback?.candle;source=fallback?.source||'Fallback';if(!(candle?.s==='ok'&&Array.isArray(candle.t)&&Array.isArray(candle.c)&&candle.t.length===candle.c.length))throw Error('Fallback returned no daily candles');}
+   catch(fallbackError){return {symbol,status:'unavailable',errorType:String(fallbackError?.name||'Error').slice(0,60),errorMessage:(String(primaryError?.message||'Finnhub unavailable')+'; '+String(fallbackError?.message||'fallback unavailable')).slice(0,200)};}
+  }
+  return {symbol,candle,source,status:'available'};
  }));
- for(const result of fetched){if(result.status==='available')quotes.set(result.symbol,result.candle);status.push({symbol:result.symbol,status:result.status,...(result.errorType?{errorType:result.errorType}:{}),...(result.errorMessage?{errorMessage:result.errorMessage}:{})});}
+ for(const result of fetched){if(result.status==='available')quotes.set(result.symbol,{candle:result.candle,source:result.source});status.push({symbol:result.symbol,status:result.status,...(result.source?{source:result.source}:{}),...(result.errorType?{errorType:result.errorType}:{}),...(result.errorMessage?{errorMessage:result.errorMessage}:{})});}
  const updates=[];
  for(const event of pending)for(const link of (event.links||[])){
-  const candle=quotes.get(link.symbol);if(!candle)continue;
+  const quote=quotes.get(link.symbol);if(!quote)continue;const candle=quote.candle,priceSource=quote.source;
   const days=candle.t.map((t,i)=>({at:Number(t)*1000,price:Number(candle.c[i])})).filter(x=>Number.isFinite(x.at)&&Number.isFinite(x.price)&&x.price>0).sort((a,b)=>a.at-b.at);
   const eventDay=String(event.sourceAt).slice(0,10),baselineIndex=days.findIndex(x=>new Date(x.at).toISOString().slice(0,10)>=eventDay);if(baselineIndex<0)continue;
   const baseline=days[baselineIndex],outcomes={};
-  for(const h of OPPORTUNITY_HORIZONS){if(link.outcomes?.[h+'d']?.status==='observed')continue;const target=days[baselineIndex+h];if(!target)continue;outcomes[h+'d']={status:'observed',sessionDate:new Date(target.at).toISOString().slice(0,10),price:target.price,returnPct:100*(target.price/baseline.price-1)};}
-  if(Object.keys(outcomes).length||!link.baseline)updates.push({eventId:event.id,symbol:link.symbol,baseline:{sessionDate:new Date(baseline.at).toISOString().slice(0,10),price:baseline.price},outcomes});
+  for(const h of OPPORTUNITY_HORIZONS){if(link.outcomes?.[h+'d']?.status==='observed')continue;const target=days[baselineIndex+h];if(!target)continue;outcomes[h+'d']={status:'observed',sessionDate:new Date(target.at).toISOString().slice(0,10),price:target.price,returnPct:100*(target.price/baseline.price-1),priceSource};}
+  if(Object.keys(outcomes).length||!link.baseline)updates.push({eventId:event.id,symbol:link.symbol,priceSource,baseline:{sessionDate:new Date(baseline.at).toISOString().slice(0,10),price:baseline.price,priceSource},outcomes});
  }
  return {updates,status,checkedSymbols:symbols.length};
 }
@@ -151,7 +159,30 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
   const awardSlot=Math.floor(now/(3*60*60*1000));
   const cachedMarketOpportunity=(memory?.reports||[]).find(r=>r?.marketOpportunityResearch?.schemaVersion===9&&r?.marketOpportunityResearch?.slot===awardSlot&&r.marketOpportunityResearch.samSourceStatus&&typeof r.marketOpportunityResearch.samSourceStatus==='object'&&Array.isArray(r.marketOpportunityResearch.sourceStatus)&&r.marketOpportunityResearch.sourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.marketOpportunityResearch.newsSourceStatus)&&r.marketOpportunityResearch.newsSourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.evidence));
   const publicOpportunityPromise=cachedMarketOpportunity?Promise.resolve(null):collectPublicAwards({now}).catch(()=>null);
-  const opportunityOutcomeScan=await collectOpportunityOutcomeUpdates(memory?.opportunityLearningLedger||[],provider,now,memory?.opportunityLastChecked||{});
+  const fallbackDailyCandle=async(symbol,from,to)=>{
+   const yahooSymbol=String(symbol).replace(/\\./g,'-');
+   try{
+    const u=new URL('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(yahooSymbol));
+    u.searchParams.set('period1',String(from));u.searchParams.set('period2',String(to+86400));u.searchParams.set('interval','1d');
+    const response=await request(u.href,{headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0 AI-Stock-Income-Tracker/2.0'},redirect:'error',signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw Error('Yahoo Finance HTTP '+response.status);
+    const result=(await response.json())?.chart?.result?.[0];
+    const timestamps=Array.isArray(result?.timestamp)?result.timestamp:[];
+    const adjusted=result?.indicators?.adjclose?.[0]?.adjclose,closes=result?.indicators?.quote?.[0]?.close;
+    const values=timestamps.map((time,i)=>({time:Number(time),close:Number(Array.isArray(adjusted)&&Number.isFinite(Number(adjusted[i]))?adjusted[i]:closes?.[i])})).filter(x=>Number.isFinite(x.time)&&Number.isFinite(x.close)&&x.close>0);
+    if(!values.length)throw Error('Yahoo Finance returned no daily prices');
+    return {candle:{s:'ok',t:values.map(x=>x.time),c:values.map(x=>x.close)},source:'Yahoo Finance'};
+   }catch(yahooError){
+    const d1=new Date(from*1000).toISOString().slice(0,10).replace(/-/g,''),d2=new Date((to+86400)*1000).toISOString().slice(0,10).replace(/-/g,'');
+    const u=new URL('https://stooq.com/q/d/l/');u.searchParams.set('s',String(symbol).toLowerCase().replace(/\\./g,'-')+'.us');u.searchParams.set('i','d');u.searchParams.set('d1',d1);u.searchParams.set('d2',d2);
+    const response=await request(u.href,{headers:{'Accept':'text/csv','User-Agent':'Mozilla/5.0 AI-Stock-Income-Tracker/2.0'},redirect:'error',signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw Error('Yahoo Finance '+String(yahooError?.message||'unavailable')+'; Stooq HTTP '+response.status);
+    const lines=(await response.text()).trim().split(/\\r?\\n/).slice(1),values=lines.map(line=>{const cells=line.split(',');return {time:Math.floor(Date.parse(cells[0]+'T00:00:00Z')/1000),close:Number(cells[4])};}).filter(x=>Number.isFinite(x.time)&&Number.isFinite(x.close)&&x.close>0);
+    if(!values.length)throw Error('Yahoo Finance '+String(yahooError?.message||'unavailable')+'; Stooq returned no daily prices');
+    return {candle:{s:'ok',t:values.map(x=>x.time),c:values.map(x=>x.close)},source:'Stooq'};
+   }
+  };
+  const opportunityOutcomeScan=await collectOpportunityOutcomeUpdates(memory?.opportunityLearningLedger||[],provider,now,memory?.opportunityLastChecked||{},fallbackDailyCandle);
   const opportunityOutcomeSummary=summarizeOpportunityLearning(memory?.opportunityLearningLedger||[]);
   evidence.push(...priorResearchEvidence(memory?.reports||[],coveredSymbols));
   evidence.push(...marketAlertEvidence(feed,null,now));
