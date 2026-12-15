@@ -62,11 +62,16 @@ export function advanceTimingLearning(input,feed,now,positions={}){
  const rows=Array.isArray(feed?.dailyHistory)?feed.dailyHistory:[];
  for(const o of observations){
   if(o.status!=='observing')continue;
+  if(o.timeframe==='fast'&&!o.outcomes['60m']){
+   const stock=(feed?.stocks||[]).find(x=>x.symbol===o.symbol),target=Date.parse(o.createdAt)+60*MINUTE;
+   const later=(stock?.history||[]).filter(x=>finite(x.price)&&x.price>0&&Number.isFinite(Date.parse(x.at))&&Date.parse(x.at)>=target&&Date.parse(x.at)<=now).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))[0];
+   if(later){const change=pct(later.price,o.entryPrice);o.outcomes['60m']={quoteAt:later.at,price:later.price,returnPct:change,directionCorrect:change>0};}
+  }
   const future=rows.filter(x=>x.symbol===o.symbol&&String(x.session_date)>o.day&&finite(x.price)&&x.price>0&&Number.isFinite(Date.parse(x.quote_at))&&Date.parse(x.quote_at)<=now).sort((a,b)=>String(a.session_date).localeCompare(String(b.session_date)));
   for(const horizon of [1,5,20]){
    const key=String(horizon)+'d';if(o.outcomes[key]||future.length<horizon)continue;
-   const x=future[horizon-1],change=pct(x.price,o.entryPrice);
-   o.outcomes[key]={sessionDate:x.session_date,quoteAt:x.quote_at,price:x.price,returnPct:change,directionCorrect:change>0};
+   const x=future[horizon-1],change=pct(x.price,o.entryPrice),correct=o.signal==='WATCH_SELL'?change<0:change>0;
+   o.outcomes[key]={sessionDate:x.session_date,quoteAt:x.quote_at,price:x.price,returnPct:change,directionCorrect:correct};
   }
   if(o.outcomes['1d']&&o.outcomes['5d']&&o.outcomes['20d'])o.status='scored';
  }
@@ -82,8 +87,12 @@ export function advanceTimingLearning(input,feed,now,positions={}){
     if(observations.some(x=>x.id===id))continue;
     observations.push({id,symbol:item.symbol,timeframe,day:session(now).day,createdAt:new Date(now).toISOString(),quoteAt:stock.quoteAt,entryPrice:stock.quote,features:item.indicators,signal:'WATCH_BUY',status:'observing',outcomes:{},basis:'Paper observation only; no order submitted.'});
    }
+   if(item.exit.status==='WATCH_SELL'){
+    const id=[session(now).day,item.symbol,'exit'].join(':');
+    if(!observations.some(x=>x.id===id))observations.push({id,symbol:item.symbol,timeframe:'exit',day:session(now).day,createdAt:new Date(now).toISOString(),quoteAt:stock.quoteAt,entryPrice:stock.quote,positionReturnPct:item.exit.returnPct,features:item.indicators,signal:'WATCH_SELL',status:'observing',outcomes:{},basis:'Paper exit-timing observation only; no order submitted.'});
+   }
   }
  }
- const stats={};for(const timeframe of ['fast','weekly','monthly']){const selected=observations.filter(x=>x.timeframe===timeframe);stats[timeframe]={signals:selected.length,scored:selected.filter(x=>x.status==='scored').length,horizons:{}};for(const h of ['1d','5d','20d']){const done=selected.filter(x=>x.outcomes[h]),wins=done.filter(x=>x.outcomes[h].returnPct>0);stats[timeframe].horizons[h]={scored:done.length,winRate:done.length?wins.length/done.length:null,averageReturnPct:done.length?mean(done.map(x=>x.outcomes[h].returnPct)):null};}}
+ const stats={};for(const timeframe of ['fast','weekly','monthly','exit']){const selected=observations.filter(x=>x.timeframe===timeframe);stats[timeframe]={signals:selected.length,scored:selected.filter(x=>x.status==='scored').length,horizons:{}};const horizons=timeframe==='fast'?['60m','1d','5d','20d']:['1d','5d','20d'];for(const h of horizons){const done=selected.filter(x=>x.outcomes[h]),wins=done.filter(x=>x.outcomes[h].directionCorrect===true);stats[timeframe].horizons[h]={scored:done.length,winRate:done.length?wins.length/done.length:null,averageReturnPct:done.length?mean(done.map(x=>x.outcomes[h].returnPct)):null};}}
  return {board,observations:observations.slice(-1800),stats};
 }
