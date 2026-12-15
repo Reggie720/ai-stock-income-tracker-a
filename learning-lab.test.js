@@ -241,6 +241,20 @@ test('AI receives compact ticker-specific opportunity outcome evidence without u
  assert.equal(report.aiStatus,'ready');assert.ok(userPayload.length<12000);
  const payload=JSON.parse(userPayload);assert.ok(payload.evidence.some(x=>x.type==='opportunity_outcome_summary'&&x.symbol==='O'));assert.ok(payload.evidence.some(x=>x.type==='opportunity_outcome_example'&&x.links.some(link=>link.symbol==='O')));assert.ok(!payload.evidence.some(x=>x.symbol==='CXW'));assert.ok(!payload.evidence.some(x=>(x.links||[]).some(link=>link.symbol==='CXW')));
 });
+
+test('stored research reports preserve full evidence in a compressed archive while keeping price and opportunity rows readable',()=>{
+ const evidence=[
+  {id:'O-quote',symbol:'O',type:'price',price:55.25,asOf:'2026-12-15T22:00:00Z'},
+  {id:'opportunity-link',type:'opportunity_event_link',category:'public_safety',links:[{symbol:'AXON',linkType:'sector_proxy'}]},
+  {id:'opportunity-summary',type:'opportunity_outcome_summary',symbol:'AXON',horizons:{'1d':{observed:4}}},
+  ...Array.from({length:50},(_,i)=>({id:'raw-'+i,type:'market_news_article',headline:'Long public project news evidence '.repeat(8),summary:'Evidence '.repeat(20)})),
+  ...Array.from({length:20},(_,i)=>({id:'profile-'+i,symbol:'O',type:'company_profile',name:'Company profile '.repeat(10)}))
+ ];
+ const compact=compactStoredReport({day:'2026-12-15',evidence,opportunitySignals:[{id:'opportunity-link'}],opportunityOutcomeUpdates:[{eventId:'x'}]});
+ assert.equal(compact.evidenceCompacted,true);assert.ok(compact.evidence.length<evidence.length);assert.ok(compact.evidence.some(x=>x.id==='O-quote'));assert.ok(compact.evidence.some(x=>x.id==='opportunity-link'));assert.equal(compact.opportunitySignals,undefined);assert.equal(compact.opportunityOutcomeUpdates,undefined);
+ const restored=JSON.parse(Buffer.from(compact.evidenceArchive.data,'base64').toString('binary').length? (awaitImportGunzip(compact.evidenceArchive.data)):'[]');
+ assert.deepEqual(restored,evidence);
+});
 test('learning tick persists new opportunity events and later price outcomes in its existing signed state',async()=>{
  let clock=time;const db=store();
  const event={id:'opportunity-persist',sourceType:'government_award_signal',category:'corrections',sourceAt:new Date(time).toISOString(),title:'Prison project',links:[{symbol:'CXW',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
