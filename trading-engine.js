@@ -109,7 +109,7 @@ export function reconcileOrder(s,order,now){
 export class TradingEngine{
  constructor({store,broker,feed,now=Date.now,id=randomUUID,requireApproval=false}){Object.assign(this,{store,broker,feed,now,id,requireApproval});}
  async status(){const row=await this.store.read();validateEngine(row.data);return row;}
- async pause(){for(let n=0;n<3;n++){const row=await this.status(),next={...row.data,mode:'paused',reason:'Paused by owner. In-flight orders may still fill.'};if(await this.store.cas(row.version,next))return next;}throw Error('State changed; refresh before retrying');}
+ async pause(){for(let n=0;n<3;n++){const row=await this.status(),unsubmitted=row.data.pending?.phase==='reserved'&&!row.data.pending.orderId,next={...row.data,mode:'paused',pending:unsubmitted?null:row.data.pending,reason:unsubmitted?'Paused by owner. Unsubmitted proposal cleared; no order was sent. In-flight orders may still fill.':'Paused by owner. In-flight orders may still fill.'};if(await this.store.cas(row.version,next))return next;}throw Error('State changed; refresh before retrying');}
  async start(approval){
   const row=await this.status(),s=row.data,allowed=s.budgetIncrease?TRADABLE_PRODUCTS:PLAN.products;
   if(approval?.version!==PLAN_VERSION||approval.equityAccountConfirmed!==true||approval.settledFundsConfirmed!==true||approval.marketOrderAccepted!==true||approval.accepted!==true||!Array.isArray(approval.products)||!approval.products.length||approval.products.some(p=>!allowed.includes(p)))throw Error('Review and accept the exact trading plan');
