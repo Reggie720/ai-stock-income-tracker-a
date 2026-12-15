@@ -126,11 +126,11 @@ test('historical archive includes all saved sheets and audit scores only explici
  const future=historicalSheetAudit(reports,daily,Date.parse('2026-11-24T19:00:00Z'));assert.equal(future.scored['1d'].directionalCalls,0);
 });
 
-test('research collector receives the complete saved sheet archive for each covered symbol',async()=>{
+test('research collector compresses the full saved sheet archive without changing the archive',async()=>{
  const calls=[];const collector=createResearchCollector({env:{FINNHUB_API_KEY:'test-only'},marketNewsDelayMs:0,request:async(url)=>{calls.push(String(url));if(String(url).includes('api.usaspending.gov'))return {ok:true,json:async()=>({results:[]})};if(String(url).includes('stock/profile2'))return {ok:true,json:async()=>({ticker:'O',name:'Realty Income',finnhubIndustry:'REIT',weburl:'https://www.realtyincome.com'})};return {ok:true,json:async()=>[]};}});
- const archive=[{symbol:'O',sheets:82,history:Array.from({length:82},(_,i)=>({day:'2026-11-'+String(1+(i%28)).padStart(2,'0'),assessment:'Historical sheet '+i,priceBias:'not_enough_evidence'}))}];
+ const archive=[{symbol:'O',sheets:82,history:Array.from({length:82},(_,i)=>['2026-11-'+String(1+(i%28)).padStart(2,'0'),i%2?'bullish':'not_enough_evidence','1w','Historical sheet '+i])}];
  const report=await collector({feed:{stocks:[]},memory:{historicalSheetArchive:archive,reports:[],stockMemory:{},prospectiveForecasts:0,completedForecasts:0,trainingWindow:{},activeVersion:null,tradeResults:null},day:'2026-12-14',now:time,symbols:['O']});
- const item=report.evidence.find(x=>x.id==='O-archive');assert.equal(item.sheetCount,82);assert.equal(item.history.length,82);assert.equal(report.aiStatus,'unavailable');assert.equal(report.aiError,'AI provider key unavailable');assert.equal(calls.filter(url=>url.includes('finnhub.io')).length,2);assert.equal(calls.filter(url=>url.includes('api.usaspending.gov')).length,18);assert.equal(calls.filter(url=>url.includes('gdeltproject.org')).length,6);
+ const item=report.evidence.find(x=>x.id==='O-archive');assert.equal(item.sheetCount,82);assert.equal(item.recentHistory.length,3);assert.equal(item.biasCounts.bullish,41);assert.equal(item.biasCounts.not_enough_evidence,41);assert.equal(archive[0].history.length,82);assert.equal(report.aiStatus,'unavailable');assert.equal(report.aiError,'AI provider key unavailable');assert.equal(calls.filter(url=>url.includes('finnhub.io')).length,2);assert.equal(calls.filter(url=>url.includes('api.usaspending.gov')).length,18);assert.equal(calls.filter(url=>url.includes('gdeltproject.org')).length,6);
 });
 
 test('learning store verifies the original signature before adding defaults to older memory rows',async()=>{
