@@ -199,7 +199,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       newsSourceStatus.push({ theme: group.theme, status: group.status, returned, ...(group.httpStatus ? { httpStatus: group.httpStatus } : {}), ...(group.errorType ? { errorType: group.errorType } : {}), ...(group.errorMessage ? { errorMessage: group.errorMessage } : {}) });
     }
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       source: 'USAspending.gov',
       newsSource: 'GDELT DOC 2.0',
       sourceStatus,
