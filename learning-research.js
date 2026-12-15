@@ -18,12 +18,12 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
 }
 export function priorResearchEvidence(reports=[],symbols=RESEARCH_SYMBOLS){
  const out=[];
- for(const report of (Array.isArray(reports)?reports:[]).slice(0,12)){
+ for(const report of (Array.isArray(reports)?reports:[]).slice(0,4)){
   if(report?.aiStatus!=='ready'||!report.interpretation)continue;
   for(const note of report.interpretation.stocks||[]){
    if(!symbols.includes(note.symbol)||typeof note.assessment!=='string')continue;
    const quote=(report.evidence||[]).find(x=>x.id===note.symbol+'-quote'&&x.type==='price');
-   out.push({id:note.symbol+'-prior-'+out.length,symbol:note.symbol,type:'prior_research_sheet',day:report.day||null,asOf:report.at||null,previousAssessment:clean(note.assessment,700),previousRisks:(note.risks||[]).slice(0,3).map(x=>clean(x,180)),previousUnknowns:(note.unknowns||[]).slice(0,3).map(x=>clean(x,180)),priorQuote:quote?{price:quote.price,asOf:quote.asOf}:null});
+   out.push({id:note.symbol+'-prior-'+out.length,symbol:note.symbol,type:'prior_research_sheet',day:report.day||null,asOf:report.at||null,previousAssessment:clean(note.assessment,300),previousRisks:(note.risks||[]).slice(0,1).map(x=>clean(x,100)),previousUnknowns:(note.unknowns||[]).slice(0,1).map(x=>clean(x,100)),priorQuote:quote?{price:quote.price,asOf:quote.asOf}:null});
   }
  }
  return out.slice(0,36);
