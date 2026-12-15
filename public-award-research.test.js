@@ -11,7 +11,8 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   const now = Date.parse('2026-12-15T12:00:00Z');
   const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now });
   assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, PUBLIC_AWARD_THEMES.length * 4);
-  assert.equal(calls.filter(call => call.url.includes('gdeltproject.org')).length, 6);\n  assert.equal(calls.filter(call => call.url.includes('api.gsa.gov/assets/gsaauctions')).length, 1);
+  assert.equal(calls.filter(call => call.url.includes('gdeltproject.org')).length, 6);
+  assert.equal(calls.filter(call => call.url.includes('api.gsa.gov/assets/gsaauctions')).length, 1);
   assert.equal(report.selectedNewsThemes, 6);
   assert.equal(report.newsSourceStatus.length, 6);
   assert.equal(PUBLIC_NEWS_THEMES.length, 24);
