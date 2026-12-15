@@ -45,9 +45,9 @@ export function buildOpportunitySignals(evidence=[],now=Date.now()){
   const category=opportunityCategory(item),links=opportunityLinks(item,category);
   if(!links.length)continue;
   const sourceKey=item.type==='government_award_signal'?(item.awardId||[item.recipient,item.description,item.obligationDate].join('|'))
-   :item.type==='government_auction_signal'?[item.saleNo,item.lotNo].join('|'):item.type==='sam_project_signal'?(item.noticeId||item.id):(item.articleUrl||item.url||item.headline);
+   :item.type==='government_auction_signal'?(item.saleNo&&item.lotNo?[item.saleNo,item.lotNo].join('|'):(item.noticeId||item.id||item.url)):(item.type==='sam_project_signal'?(item.noticeId||item.id):(item.articleUrl||item.url||item.headline));
   const id='opportunity-'+createHash('sha256').update(item.type+'|'+sourceKey).digest('hex').slice(0,24);
-  rows.push({id,sourceType:item.type,category,sourceAt:new Date(at).toISOString(),sourceId:String(item.awardId||item.saleNo&&item.lotNo&&item.saleNo+'-'+item.lotNo||item.id||'').slice(0,120),title:clean(item.headline||item.itemName||item.description||item.theme||item.recipient||'Public-sector opportunity',220),recipient:clean(item.recipient,140),agency:clean(item.agency,120),theme:clean(item.theme,160),sourceUrl:safeSourceUrl(item.articleUrl||item.url),links:links.map(x=>({...x,baseline:null,outcomes:{}}))});
+  rows.push({id,sourceType:item.type,category,sourceAt:new Date(at).toISOString(),sourceId:String(item.awardId||item.noticeId||item.saleNo&&item.lotNo&&item.saleNo+'-'+item.lotNo||item.id||'').slice(0,120),title:clean(item.headline||item.itemName||item.description||item.theme||item.recipient||'Public-sector opportunity',220),recipient:clean(item.recipient,140),agency:clean(item.agency,120),theme:clean(item.theme,160),sourceUrl:safeSourceUrl(item.articleUrl||item.url),links:links.map(x=>({...x,baseline:null,outcomes:{}}))});
  }
  return [...new Map(rows.map(x=>[x.id,x])).values()].slice(0,100);
 }
