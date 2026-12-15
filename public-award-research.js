@@ -17,7 +17,13 @@ export const PUBLIC_AWARD_THEMES = [
   'wildfire disaster resilience emergency response',
   'cybersecurity government information technology',
   'ports airports logistics supply chain',
-  'critical minerals copper steel industrial materials'
+  'critical minerals copper steel industrial materials',
+  'police station sheriff office law enforcement facility construction',
+  'police vehicles patrol cars emergency fleet procurement',
+  'law enforcement public safety communications dispatch radio body camera',
+  'prison jail detention facility renovation security systems',
+  'courthouse municipal government building construction',
+  'government fleet heavy equipment vehicle maintenance procurement'
 ];
 
 export const PUBLIC_NEWS_THEMES = [
@@ -205,13 +211,13 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       sourceStatus,
       newsSourceStatus,
       selectedNewsThemes: selectedNewsThemes.length,
-      evidence: [...awardEvidence, ...newsEvidence],
+      evidence: [...awardEvidence, ...newsEvidence, ...auctionEvidence],
       requestedThemes: PUBLIC_AWARD_THEMES.length,
       successfulThemes: new Set(sourceStatus.filter(x => x.status === 'available').map(x => x.theme)).size,
       requestedQueries: PUBLIC_AWARD_THEMES.length * AWARD_FAMILIES.length,
       successfulQueries: sourceStatus.filter(x => x.status === 'available').length,
       awardCount: awardEvidence.length,
-      newsCount: newsEvidence.length,
+      newsCount: newsEvidence.length,\n      auctionCount: auctionEvidence.length,
       period: { startDate, endDate },
       newsPeriod: '7d',
       newsSlot
