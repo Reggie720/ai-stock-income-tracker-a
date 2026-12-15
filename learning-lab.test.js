@@ -54,7 +54,7 @@ test('realized trade results use actual fill amounts and exclude paper/forecast 
 });
 test('AI interpretation rejects invented source IDs and unsafe source URLs',()=>{
  assert.equal(safeSourceUrl('javascript:alert(1)'),null);assert.equal(safeSourceUrl('https://user:pass@example.com'),null);
- const note={summary:'Evidence is limited.',stocks:SYMBOLS.map(symbol=>({symbol,assessment:'Needs more observations.',evidenceIds:['memory'],risks:['Loss'],unknowns:['Future price']}))};assert.ok(validateResearchNote(note,[{id:'memory'}],SYMBOLS));assert.throws(()=>validateResearchNote(note,[]));assert.throws(()=>validateResearchNote({...note,summary:'https://invented.invalid'},[{id:'O-quote'}]));
+ const note={summary:'Evidence is limited.',stocks:SYMBOLS.map(symbol=>({symbol,assessment:'Needs more observations.',evidenceIds:['memory'],risks:['Loss'],unknowns:['Future price']}))};assert.ok(validateResearchNote(note,[{id:'memory'}],SYMBOLS));const filtered=validateResearchNote(note,[],SYMBOLS);assert.ok(filtered.stocks.every(x=>x.priceBias==='not_enough_evidence'&&x.evidenceIds.length===0));assert.throws(()=>validateResearchNote({...note,summary:'https://invented.invalid'},[{id:'O-quote'}]));
 });
 test('research separates stale quotes, unavailable profiles, news facts and AI interpretation',async()=>{
  const calls=[];const collector=createResearchCollector({env:{FINNHUB_API_KEY:'fictional-key'},marketNewsDelayMs:0,request:async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>url.includes('company-news')?[]:{}};}});
@@ -291,7 +291,7 @@ test('pushed hourly research alerts and their later outcomes become sourced AI l
  assert.equal(rows.some(x=>x.id==='market-alert-summary-AAPL'),false);
  const note={summary:'URI alert outcomes were positive at all three measured horizons.',stocks:[{symbol:'URI',assessment:'The saved alert had positive observed quote changes at 15, 30 and 60 minutes.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-summary-URI'],risks:[],unknowns:[]}]};
  assert.ok(validateResearchNote(note,rows,['URI']));
- assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-summary-UNKNOWN']}]},rows,['URI']));
+ const filtered=validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-summary-UNKNOWN']}]},rows,['URI']);assert.equal(filtered.stocks[0].priceBias,'not_enough_evidence');assert.equal(filtered.stocks[0].evidenceIds.length,0);
 });
 
 test('cross-ticker alert history is visible for pattern learning but cannot be cited as another stock prediction',()=>{
@@ -303,7 +303,7 @@ test('cross-ticker alert history is visible for pattern learning but cannot be c
  assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,2);
  const note={summary:'URI alert was positive.',stocks:[{symbol:'URI',assessment:'URI had a positive measured one-hour outcome.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-summary-URI'],risks:[],unknowns:[]}]};
  assert.ok(validateResearchNote(note,rows,['URI']));
- assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-summary-CLBT']}]},rows,['URI']),/Cross-symbol alert evidence/);
+ const filtered=validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-summary-CLBT']}]},rows,['URI']);assert.equal(filtered.stocks[0].priceBias,'not_enough_evidence');assert.equal(filtered.stocks[0].evidenceIds.length,0);assert.ok(filtered.stocks[0].sourceWarnings.includes('market-alert-summary-CLBT'));
 });
 
 test('all retained alert pages compact into complete per-symbol outcome summaries',()=>{
