@@ -92,6 +92,26 @@ export async function collectOpportunityOutcomeUpdates(events,provider,now,lastC
  return {updates,status,checkedSymbols:symbols.length};
 }
 
+
+export function marketAlertEvidence(feed,symbols=null,now=Date.now()){
+ const bySymbol=new Map();
+ for(const alert of (Array.isArray(feed?.alertLearning)?feed.alertLearning:[])){
+  const symbol=alert?.symbol,at=Date.parse(alert?.createdAt);
+  if((Array.isArray(symbols)&&!symbols.includes(symbol))||!Number.isFinite(at)||at>now||now-at>90*86400000)continue;
+  const m=alert.metrics&&typeof alert.metrics==='object'?alert.metrics:{};
+  const outcomes=(Array.isArray(alert.outcomes)?alert.outcomes:[]).filter(x=>[15,30,60].includes(Number(x.horizonMinutes))).map(x=>({horizonMinutes:Number(x.horizonMinutes),status:x.status,returnPercent:Number.isFinite(Number(x.returnPercent))?Number(x.returnPercent):null}));
+  const latestAlert={id:String(alert.id),asOf:new Date(at).toISOString(),signal:{gainPercent:Number.isFinite(Number(m.gain_percent))?Number(m.gain_percent):null,maxPullbackPercent:Number.isFinite(Number(m.max_pullback_percent))?Number(m.max_pullback_percent):null,upFraction:Number.isFinite(Number(m.up_fraction))?Number(m.up_fraction):null,entryPrice:Number.isFinite(Number(m.last_price))?Number(m.last_price):null},outcomes,feedback:alert.feedback==='useful'||alert.feedback==='false_alarm'?alert.feedback:null};
+  const b=bySymbol.get(symbol)||{symbol,alerts:0,latestAt:null,latestAlert:null,horizons:{15:{observed:0,positive:0,unavailable:0,sum:0},30:{observed:0,positive:0,unavailable:0,sum:0},60:{observed:0,positive:0,unavailable:0,sum:0}}};
+  b.alerts++;if(!b.latestAt||at>Date.parse(b.latestAt)){b.latestAt=new Date(at).toISOString();b.latestAlert=latestAlert;}
+  for(const h of [15,30,60]){const o=outcomes.find(x=>x.horizonMinutes===h),s=b.horizons[h];if(o?.status==='observed'&&Number.isFinite(o.returnPercent)){s.observed++;if(o.returnPercent>0)s.positive++;s.sum+=o.returnPercent;}else if(o?.status==='missing_data'||o?.status==='session_ended')s.unavailable++;}
+  bySymbol.set(symbol,b);
+ }
+ const top=[...bySymbol.values()].sort((a,b)=>b.alerts-a.alerts||Date.parse(b.latestAt)-Date.parse(a.latestAt)).slice(0,6);
+ const summaries=top.map(b=>({id:'market-alert-summary-'+b.symbol,symbol:b.symbol,type:'market_alert_symbol_summary',asOf:b.latestAt,alertCount:b.alerts,horizons:[15,30,60].map(h=>{const s=b.horizons[h];return {horizonMinutes:h,observed:s.observed,positive:s.positive,positiveFraction:s.observed?s.positive/s.observed:null,averageReturnPercent:s.observed?s.sum/s.observed:null,unavailable:s.unavailable};}),latestAlert:b.latestAlert}));
+ const summary=feed?.alertLearningSummary;
+ const global=summary&&typeof summary==='object'?[{id:'market-alert-global-summary',type:'market_alert_learning_summary',asOf:new Date(now).toISOString(),summary:{mode:summary.mode||null,adaptive:summary.adaptive||null,realAlerts:summary.real_alerts??null,feedback:summary.feedback||null,outcomes:summary.outcomes||[],limits:summary.limits||null}}]:[];
+ return [...summaries,...global];
+}
 export function createResearchCollector({env=process.env,request=fetch,marketNewsDelayMs=1200}={}){
  const collectPublicAwards=createPublicAwardCollector({request,newsDelayMs:marketNewsDelayMs,env});
  async function provider(path,params,timeoutMs=8000){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(timeoutMs)});if(!r.ok)throw Error('Finnhub HTTP '+r.status);return r.json();}
