@@ -209,6 +209,14 @@ test('opportunity outcomes score later 1, 5 and 20 session closes without callin
 });
 
 
+
+test('Yahoo daily-price fallback records its source and later 1-day and 5-day event outcomes',async()=>{
+ const now=Date.parse('2026-12-15T22:00:00Z'),start=Date.parse('2026-12-01T00:00:00Z');
+ const t=Array.from({length:15},(_,i)=>Math.floor((start+i*86400000)/1000)),c=t.map((_,i)=>100+i);
+ const events=[{id:'opportunity-HON',sourceAt:'2026-12-01T00:00:00.000Z',links:[{symbol:'HON',outcomes:{}}]}];
+ const result=await collectOpportunityOutcomeUpdates(events,async()=>{throw Error('Finnhub HTTP 403');},now,{},async(symbol,from,to)=>({source:'Yahoo Finance',candle:{s:'ok',t,c}}));
+ assert.equal(result.status[0].status,'available');assert.equal(result.status[0].source,'Yahoo Finance');assert.equal(result.updates[0].priceSource,'Yahoo Finance');assert.equal(result.updates[0].baseline.priceSource,'Yahoo Finance');assert.equal(result.updates[0].outcomes['1d'].priceSource,'Yahoo Finance');assert.equal(result.updates[0].outcomes['5d'].priceSource,'Yahoo Finance');assert.equal(result.updates[0].outcomes['20d'],undefined);
+});
 test('unavailable opportunity quote checks retry after five minutes and preserve the failure reason',async()=>{
  const now=Date.parse('2026-12-15T22:00:00Z');
  const events=[{id:'opportunity-AXON',sourceAt:'2026-12-10T00:00:00.000Z',links:[{symbol:'AXON',outcomes:{}}]},{id:'opportunity-CXW',sourceAt:'2026-12-10T00:00:00.000Z',links:[{symbol:'CXW',outcomes:{}}]}];
