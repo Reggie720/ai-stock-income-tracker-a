@@ -104,9 +104,13 @@ export async function collectOpportunityOutcomeUpdates(events,provider,now,lastC
 export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
  if(!value||typeof value.summary!=='string'||value.summary.length>1600||/https?:\/\//i.test(value.summary)||!Array.isArray(value.stocks))throw Error('Invalid AI note');
  const evidenceById=new Map(evidence.map(x=>[x.id,x])),seen=new Set();
- const stocks=value.stocks.map(n=>{
-  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Invalid AI stock assessment');
-  const originalIds=[...new Set(n.evidenceIds.filter(id=>typeof id==='string'))];
+ const stocks=[];
+ for(const n of value.stocks){
+  if(!n||!symbols.includes(n.symbol)||seen.has(n.symbol))continue;
+  const rawAssessment=typeof n.assessment==='string'?n.assessment:'';
+  const unsafeUrl=/https?:\/\//i.test(rawAssessment);
+  const assessment=clean(unsafeUrl||!rawAssessment?'No validated directional assessment; supplied evidence is incomplete or contains an unsafe reference.':rawAssessment,1000);
+  const originalIds=Array.isArray(n.evidenceIds)?[...new Set(n.evidenceIds.filter(id=>typeof id==='string'))]:[];
   const validIds=originalIds.filter(id=>{
    const source=evidenceById.get(id);if(!source)return false;
    if(source.symbol&&source.symbol!==n.symbol)return false;
@@ -114,10 +118,15 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
    if(['opportunity_outcome_example','opportunity_event_link'].includes(source.type)&&!(source.links||[]).some(link=>link.symbol===n.symbol))return false;
    return true;
   });
-  const sourceWarnings=originalIds.filter(id=>!validIds.includes(id)).slice(0,8),directIds=validIds.filter(id=>!['learning_memory','market_alert_learning_summary','opportunity_outcome_global_summary'].includes(evidenceById.get(id)?.type)),unsupported=sourceWarnings.length>0||directIds.length===0;
+  const sourceWarnings=originalIds.filter(id=>!validIds.includes(id)).slice(0,8);
+  const directIds=validIds.filter(id=>!['learning_memory','market_alert_learning_summary','opportunity_outcome_global_summary'].includes(evidenceById.get(id)?.type));
+  const invalidBias=!['bullish','bearish','neutral','not_enough_evidence'].includes(n.priceBias);
+  const invalidHorizon=!['intraday','1d','1w','1m','unspecified'].includes(n.horizon);
+  const unsupported=sourceWarnings.length>0||directIds.length===0||unsafeUrl||!rawAssessment||invalidBias||invalidHorizon;
   seen.add(n.symbol);
-  return {symbol:n.symbol,assessment:clean(unsupported?'Some AI source references could not be verified; no directional conclusion is accepted.':n.assessment,1000),priceBias:unsupported?'not_enough_evidence':(n.priceBias||'not_enough_evidence'),horizon:n.horizon||'unspecified',evidenceIds:validIds,...(sourceWarnings.length?{sourceWarnings}:{}),risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
- });
+  const risks=Array.isArray(n.risks)?n.risks:[],unknowns=Array.isArray(n.unknowns)?n.unknowns:[];
+  stocks.push({symbol:n.symbol,assessment:clean(unsupported?'No directional conclusion accepted; source support is incomplete or could not be verified.':assessment,1000),priceBias:unsupported?'not_enough_evidence':n.priceBias,horizon:invalidHorizon?'unspecified':(n.horizon||'unspecified'),evidenceIds:validIds,...(sourceWarnings.length?{sourceWarnings}:{}),risks:risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))});
+ }
 
  const missing=symbols.filter(symbol=>!seen.has(symbol));
  for(const symbol of missing)stocks.push({symbol,assessment:'The AI did not return a complete assessment; current evidence is insufficient for a directional view.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['memory'],risks:[],unknowns:['No complete AI assessment was returned for this instrument.']});
