@@ -116,7 +116,7 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
   });
   const sourceWarnings=originalIds.filter(id=>!validIds.includes(id)).slice(0,8),unsupported=sourceWarnings.length>0||validIds.length===0;
   seen.add(n.symbol);
-  return {symbol:n.symbol,assessment:clean(unsupported?'Some AI source references could not be verified; no directional conclusion is accepted.':n.assessment,1000),priceBias:unsupported?'not_enough_evidence':(n.priceBias||'not_enough_evidence'),horizon:n.horizon||'unspecified',evidenceIds:validIds.length?validIds:['memory'],...(sourceWarnings.length?{sourceWarnings}:{}),risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
+  return {symbol:n.symbol,assessment:clean(unsupported?'Some AI source references could not be verified; no directional conclusion is accepted.':n.assessment,1000),priceBias:unsupported?'not_enough_evidence':(n.priceBias||'not_enough_evidence'),horizon:n.horizon||'unspecified',evidenceIds:validIds,...(sourceWarnings.length?{sourceWarnings}:{}),risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
  });
 
  const missing=symbols.filter(symbol=>!seen.has(symbol));
