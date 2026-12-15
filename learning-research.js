@@ -29,11 +29,14 @@ export function priorResearchEvidence(reports=[],symbols=RESEARCH_SYMBOLS){
  }
  return out.slice(0,24);
 }
-export function createResearchCollector({env=process.env,request=fetch,marketNewsDelayMs=5200}={}){
+export function createResearchCollector({env=process.env,request=fetch,marketNewsDelayMs=1200}={}){
  const collectPublicAwards=createPublicAwardCollector({request,newsDelayMs:marketNewsDelayMs});
  async function provider(path,params){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Source unavailable');return r.json();}
  return async function research({feed,memory,day,now,symbols=RESEARCH_SYMBOLS}){
   const evidence=[{id:'memory',type:'learning_memory',asOf:new Date(now).toISOString(),facts:{prospectiveForecasts:memory.prospectiveForecasts,completedForecasts:memory.completedForecasts,trainingWindow:memory.trainingWindow,activeVersion:memory.activeVersion,stockMemory:memory.stockMemory,tradeResults:memory.tradeResults}}];
+  const awardSlot=Math.floor(now/(3*60*60*1000));
+  const cachedMarketOpportunity=(memory?.reports||[]).find(r=>r?.marketOpportunityResearch?.slot===awardSlot&&Array.isArray(r.marketOpportunityResearch.sourceStatus)&&r.marketOpportunityResearch.sourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.marketOpportunityResearch.newsSourceStatus)&&r.marketOpportunityResearch.newsSourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.evidence));
+  const publicOpportunityPromise=cachedMarketOpportunity?Promise.resolve(null):collectPublicAwards({now}).catch(()=>null);
   evidence.push(...priorResearchEvidence(memory?.reports||[],symbols));
   for(const archive of memory?.historicalSheetArchive||[]){if(symbols.includes(archive.symbol)&&Array.isArray(archive.history)&&archive.history.length){const history=archive.history,biasCounts={};for(const row of history){const bias=String(row?.[1]||'unknown');biasCounts[bias]=(biasCounts[bias]||0)+1;}evidence.push({id:archive.symbol+'-archive',symbol:archive.symbol,type:'historical_research_archive_summary',sheetCount:archive.sheets,firstDay:history[0]?.[0]||null,latestDay:history.at(-1)?.[0]||null,biasCounts,recentHistory:history.slice(-3).map(row=>[row?.[0]||null,row?.[1]||null,row?.[2]||'unspecified',clean(row?.[3],90)])});}}
   const from=new Date(Date.parse(day+'T12:00Z')-7*86400000).toISOString().slice(0,10);
@@ -64,11 +67,9 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    }));
    rows.push(...batchRows);
   }
-  const awardSlot=Math.floor(now/(3*60*60*1000));
   let marketOpportunityResearch={source:'USAspending.gov',newsSource:'GDELT DOC 2.0',requestedThemes:0,successfulThemes:0,awardCount:0,newsCount:0,sourceStatus:[],newsSourceStatus:[],period:null,slot:awardSlot,evidence:[]};
-  const cachedMarketOpportunity=(memory?.reports||[]).find(r=>r?.marketOpportunityResearch?.slot===awardSlot&&Array.isArray(r.marketOpportunityResearch.sourceStatus)&&r.marketOpportunityResearch.sourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.marketOpportunityResearch.newsSourceStatus)&&r.marketOpportunityResearch.newsSourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.evidence));
   if(cachedMarketOpportunity){marketOpportunityResearch={...cachedMarketOpportunity.marketOpportunityResearch,cacheReused:true,evidence:cachedMarketOpportunity.evidence.filter(x=>typeof x?.id==='string'&&(x.id.startsWith('market-award-')||x.id.startsWith('market-news-')))};evidence.push(...marketOpportunityResearch.evidence);}
-  else{try{marketOpportunityResearch=await collectPublicAwards({now});marketOpportunityResearch.slot=awardSlot;evidence.push(...marketOpportunityResearch.evidence);}catch{}}
+  else{const freshMarketOpportunity=await publicOpportunityPromise;if(freshMarketOpportunity){marketOpportunityResearch=freshMarketOpportunity;marketOpportunityResearch.slot=awardSlot;evidence.push(...marketOpportunityResearch.evidence);}}
   const {evidence:marketEvidence,...marketOpportunitySummary}=marketOpportunityResearch;
   const report={day,at:new Date(now).toISOString(),aiStatus:'unavailable',evidence,sourceStatus:rows,researchCoverage:{batchSize,batchIndex:(slot%batchCount)+1,batchCount,rotationHours:3,symbolCount:symbols.length},marketOpportunityResearch:marketOpportunitySummary,interpretation:null};
   if(!env.GROQ_API_KEY){report.aiError='AI provider key unavailable';return report;}
