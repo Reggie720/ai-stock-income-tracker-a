@@ -174,4 +174,4 @@ export const COMPANIES = [
 ];
 export const COMPANY_SYMBOLS=COMPANIES.map(x=>x.symbol);
 export const RESEARCH_SYMBOLS=[...new Set(['SGOV','JEPI','DIVO','O',...COMPANY_SYMBOLS])];
-export const RESEARCH_BATCHES=Array.from({length:Math.ceil(RESEARCH_SYMBOLS.length/6)},(_,i)=>RESEARCH_SYMBOLS.slice(i*6,i*6+6));
+export const RESEARCH_BATCHES=Array.from({length:Math.ceil(RESEARCH_SYMBOLS.length/24)},(_,i)=>RESEARCH_SYMBOLS.slice(i*24,i*24+24));
