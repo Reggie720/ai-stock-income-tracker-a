@@ -9,9 +9,9 @@ test('timing board refuses weekly and monthly guesses when historical samples ar
  const s=b.stocks[0];assert.equal(s.weekly.status,'WAIT');assert.equal(s.monthly.status,'WAIT');assert.ok(s.monthly.reasons.some(x=>x.includes('21 daily sessions')));
 });
 test('weekly and monthly entries require measured pullback and a confirmed daily reversal',()=>{
- const rows=days('JEPI',25,60);rows.forEach((x,i)=>{if(i>=20)x.price=54-(i-20)*.5;});rows[23].price=51.9;rows[24].price=52.2;
+ const rows=days('JEPI',25,60);rows.forEach((x,i)=>{if(i>=20)x.price=54-(i-20)*.5;});rows[22].price=51.6;rows[23].price=51.9;rows[24].price=52.2;
  const b=buildMarketTimingBoard({dailyHistory:rows,stocks:[stock('JEPI',52.2)],now});
- assert.equal(b.stocks[0].weekly.status,'WAIT'); // no 5-session pullback large enough with this fixture
+ assert.equal(b.stocks[0].weekly.status,'WATCH_BUY');
  assert.equal(b.stocks[0].monthly.status,'WATCH_BUY');
 });
 test('fast timing requires clean recent samples, a dip and three rising quotes',()=>{
@@ -22,9 +22,10 @@ test('fast timing requires clean recent samples, a dip and three rising quotes',
  const blocked=buildMarketTimingBoard({dailyHistory:days(),stocks:[stale],now});assert.equal(blocked.stocks[0].fast.status,'WAIT');
 });
 test('paper observations score only later recorded sessions and never submit orders',()=>{
- const f={marketHours:true,monitor:{enabled:true},stocks:[stock('JEPI',52)],dailyHistory:days('JEPI',25,60)};
+ const futureNow=Date.parse('2027-02-01T18:00:00Z');
+ const f={marketHours:true,monitor:{enabled:true},stocks:[{...stock('JEPI',52),quoteAt:new Date(futureNow).toISOString()}],dailyHistory:days('JEPI',75,60).map(x=>({...x,quote_at:new Date(Date.parse(x.quote_at)+3600000).toISOString()}))};
  const prior={timingObservations:[{id:'2026-12-10:JEPI:weekly',symbol:'JEPI',timeframe:'weekly',day:'2026-12-10',entryPrice:50,status:'observing',outcomes:{}}]};
- const result=advanceTimingLearning(prior,f,now);
+ const result=advanceTimingLearning(prior,f,futureNow);
  assert.equal(result.observations[0].outcomes['1d'].returnPct>0,true);
  assert.equal(result.observations[0].outcomes['5d'].returnPct>0,true);
  assert.equal(result.observations[0].outcomes['20d'].returnPct>0,true);
@@ -38,4 +39,10 @@ test('paper observations are not duplicated for the same symbol, timeframe and s
  const prior={timingObservations:[{id:'2026-12-14:JEPI:monthly',symbol:'JEPI',timeframe:'monthly',day:'2026-12-14',entryPrice:52.2,status:'observing',outcomes:{}}]};
  const result=advanceTimingLearning(prior,f,now);
  assert.equal(result.observations.filter(x=>x.id==='2026-12-14:JEPI:monthly').length,1);
+});
+
+test('future-dated price rows are never used to score an observation',()=>{
+ const futureNow=now;const f={monitor:{enabled:false},stocks:[],dailyHistory:[{symbol:'JEPI',session_date:'2026-12-15',quote_at:'2026-12-15T18:00:00Z',price:55}]};
+ const prior={timingObservations:[{id:'2026-12-14:JEPI:weekly',symbol:'JEPI',timeframe:'weekly',day:'2026-12-14',entryPrice:50,status:'observing',outcomes:{}}]};
+ const result=advanceTimingLearning(prior,f,futureNow);assert.equal(result.observations[0].outcomes['1d'],undefined);
 });
