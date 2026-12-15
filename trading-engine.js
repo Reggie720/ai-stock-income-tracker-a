@@ -237,8 +237,8 @@ export class TradingEngine{
    if(now-s.pending.sentAt<90000)return 'in_flight';
    await this.store.cas(row.version,{...s,mode:'paused',pending:{...s.pending,phase:'unknown'},reason:'Order outcome unknown. Check Coinbase; this order will not be retried.'});return 'unknown';
   }
-  if(s.pending?.phase==='reserved'&&this.requireApproval)return 'approval_required';
   if(s.mode!=='active')return 'off';
+  if(s.pending?.phase==='reserved'&&this.requireApproval)return 'approval_required';
   if(!s.pending){
    const feed=await this.feed(),equity=markEquity(s,feed,now);
    if(equity!==null&&equity<=(buyingCapCents(s)*(SCALE/100n)-units(PLAN.lossStop))/(SCALE/100n)&&s.buyPaused!==true){await this.store.cas(row.version,{...s,buyPaused:true,reason:'$10 loss threshold reached. New buys are stopped; existing exit rules remain enabled.'});return 'loss_stop';}
