@@ -207,6 +207,17 @@ test('opportunity outcomes score later 1, 5 and 20 session closes without callin
  assert.equal(summary[0].horizons['20d'].observed,1);assert.equal(summary[0].horizons['20d'].positive,1);
 });
 
+
+test('unavailable opportunity quote checks retry after ten minutes and preserve the failure reason',async()=>{
+ const now=Date.parse('2026-12-15T22:00:00Z');
+ const events=[{id:'opportunity-AXON',sourceAt:'2026-12-10T00:00:00.000Z',links:[{symbol:'AXON',outcomes:{}}]},{id:'opportunity-CXW',sourceAt:'2026-12-10T00:00:00.000Z',links:[{symbol:'CXW',outcomes:{}}]}];
+ const recent={AXON:{at:new Date(now-5*60000).toISOString(),status:'unavailable'},CXW:{at:new Date(now-5*60000).toISOString(),status:'available'}};
+ let calls=0;
+ const skipped=await collectOpportunityOutcomeUpdates(events,async()=>{calls++;throw Error('Finnhub HTTP 429');},now,recent);
+ assert.equal(skipped.checkedSymbols,0);assert.equal(calls,0);
+ const retried=await collectOpportunityOutcomeUpdates(events,async()=>{calls++;throw Error('Finnhub HTTP 429');},now+11*60000,recent);
+ assert.equal(retried.checkedSymbols,1);assert.equal(calls,1);assert.equal(retried.status[0].symbol,'AXON');assert.equal(retried.status[0].errorMessage,'Finnhub HTTP 429');
+});
 test('AI receives compact ticker-specific opportunity outcome evidence without unrelated symbols',async()=>{
  const now=Date.parse('2026-12-15T22:00:00Z');let userPayload='';
  const outcomes={'1d':{status:'observed',returnPct:0.8,sessionDate:'2026-12-11'},'5d':{status:'observed',returnPct:1.4,sessionDate:'2026-12-15'},'20d':{status:'observed',returnPct:-2.1,sessionDate:'2026-12-15'}};
