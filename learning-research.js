@@ -37,7 +37,7 @@ export function marketAlertEvidence(feed,symbols=RESEARCH_SYMBOLS,now=Date.now()
  const out=[];
  for(const alert of (Array.isArray(feed?.alertLearning)?feed.alertLearning:[]).slice(0,60)){
   const symbol=alert?.symbol,at=Date.parse(alert?.createdAt);
-  if(!symbols.includes(symbol)||!Number.isFinite(at)||at>now||now-at>90*86400000)continue;
+  if((Array.isArray(symbols)&&!symbols.includes(symbol))||!Number.isFinite(at)||at>now||now-at>90*86400000)continue;
   const m=alert.metrics&&typeof alert.metrics==='object'?alert.metrics:{};
   const outcomes=(Array.isArray(alert.outcomes)?alert.outcomes:[]).filter(x=>[15,30,60].includes(Number(x.horizonMinutes))).map(x=>({horizonMinutes:Number(x.horizonMinutes),status:x.status,quoteAt:x.quoteAt||null,price:Number.isFinite(Number(x.price))?Number(x.price):null,returnPercent:Number.isFinite(Number(x.returnPercent))?Number(x.returnPercent):null}));
   out.push({id:'market-alert-'+String(alert.id),symbol,type:'market_alert_outcome',source:'Tracker hourly-pattern alert and later sampled quote outcomes',asOf:new Date(at).toISOString(),ruleVersion:alert.rule_version??null,signal:{gainPercent:Number.isFinite(Number(m.gain_percent))?Number(m.gain_percent):null,maxPullbackPercent:Number.isFinite(Number(m.max_pullback_percent))?Number(m.max_pullback_percent):null,upFraction:Number.isFinite(Number(m.up_fraction))?Number(m.up_fraction):null,samples:Number.isFinite(Number(m.samples))?Number(m.samples):null,quoteAt:m.quote_at||null,entryPrice:Number.isFinite(Number(m.last_price))?Number(m.last_price):null},outcomes,feedback:alert.feedback==='useful'||alert.feedback==='false_alarm'?alert.feedback:null});
