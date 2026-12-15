@@ -92,8 +92,15 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     const startDate = new Date(now - 365 * 86400000).toISOString().slice(0, 10);
     const results = [];
     const sourceStatus = [];
-    for (let i = 0; i < PUBLIC_AWARD_THEMES.length; i += 2) {
-      const batch = PUBLIC_AWARD_THEMES.slice(i, i + 2);
+    const awardSlot = Math.floor(now / (3 * 60 * 60 * 1000));
+    const targetedNames = ['correctional facility','police station','police vehicle','body camera','prison','jail','government fleet'];
+    const targetedAwardThemes = PUBLIC_AWARD_THEMES.filter(theme => targetedNames.includes(theme));
+    const generalAwardThemes = PUBLIC_AWARD_THEMES.filter(theme => !targetedNames.includes(theme));
+    const rotatingStart = generalAwardThemes.length ? (awardSlot * 5) % generalAwardThemes.length : 0;
+    const rotatingAwardThemes = Array.from({ length: Math.min(5, generalAwardThemes.length) }, (_, i) => generalAwardThemes[(rotatingStart + i) % generalAwardThemes.length]);
+    const selectedAwardThemes = [...targetedAwardThemes, ...rotatingAwardThemes];
+    for (let i = 0; i < selectedAwardThemes.length; i += 2) {
+      const batch = selectedAwardThemes.slice(i, i + 2);
       const batchResults = await Promise.all(batch.flatMap(theme => AWARD_FAMILIES.map(async family => {
         try {
           const response = await request(API, {
@@ -195,7 +202,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         url.searchParams.set('timespan', '7d');
         url.searchParams.set('maxrecords', '3');
         url.searchParams.set('sort', 'DateDesc');
-        const response = await request(url.href, { headers: { 'Accept': 'application/json', 'User-Agent': 'AI-Stock-Income-Tracker/2.0 public-sector research' }, redirect: 'error', signal: AbortSignal.timeout(12000) });
+        const response = await request(url.href, { headers: { 'Accept': 'application/json', 'User-Agent': 'AI-Stock-Income-Tracker/2.0 public-sector research' }, redirect: 'error', signal: AbortSignal.timeout(6000) });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const payload = await response.json();
         const articles = Array.isArray(payload?.articles) ? payload.articles : [];
@@ -246,7 +253,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
           u.searchParams.set('title', theme);
           u.searchParams.set('limit', '10');
           u.searchParams.set('offset', '0');
-          const response = await request(u.href, { headers: { 'Accept': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(10000) });
+          const response = await request(u.href, { headers: { 'Accept': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000) });
           if (!response.ok) throw new Error('HTTP ' + response.status);
           const payload = await response.json();
           const rows = Array.isArray(payload?.opportunitiesData) ? payload.opportunitiesData : [];
@@ -347,7 +354,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     }
 
     return {
-      schemaVersion: 8,
+      schemaVersion: 9,
       source: 'USAspending.gov',
       newsSource: 'GDELT DOC 2.0',
       auctionSource: 'GSA Auctions public listings API',
@@ -359,7 +366,8 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       evidence: [...awardEvidence, ...newsEvidence, ...samEvidence, ...auctionEvidence],
       requestedThemes: PUBLIC_AWARD_THEMES.length,
       successfulThemes: new Set(sourceStatus.filter(x => x.status === 'available').map(x => x.theme)).size,
-      requestedQueries: PUBLIC_AWARD_THEMES.length * AWARD_FAMILIES.length,
+      requestedQueries: selectedAwardThemes.length * AWARD_FAMILIES.length,
+      themeRotation: { totalThemes: PUBLIC_AWARD_THEMES.length, scannedThemes: selectedAwardThemes.length, targetedThemes: targetedAwardThemes.length, rotationHours: 3, estimatedFullCoverageHours: Math.ceil(generalAwardThemes.length / 5) * 3 },
       successfulQueries: sourceStatus.filter(x => x.status === 'available').length,
       awardCount: awardEvidence.length,
       newsCount: newsEvidence.length,
