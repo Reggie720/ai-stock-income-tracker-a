@@ -20,7 +20,29 @@ export const PUBLIC_AWARD_THEMES = [
   'critical minerals copper steel industrial materials'
 ];
 
+export const PUBLIC_NEWS_THEMES = [
+  '("data center" OR hyperscaler OR "AI infrastructure") sourcelang:english',
+  '(semiconductor OR chipmaker OR "chip manufacturing") sourcelang:english',
+  '("power grid" OR "electric transmission" OR "electricity demand") sourcelang:english',
+  '(nuclear OR uranium OR "small modular reactor") sourcelang:english',
+  '("battery storage" OR "energy storage" OR lithium) sourcelang:english',
+  '("water infrastructure" OR wastewater OR desalination) sourcelang:english',
+  '(broadband OR telecom OR "fiber optic") sourcelang:english',
+  '(defense OR aerospace OR aircraft OR shipbuilding) sourcelang:english',
+  '(rail OR highway OR bridge OR port OR airport) sourcelang:english',
+  '(hospital OR healthcare OR "medical device" OR biotech) sourcelang:english',
+  '("school construction" OR "education technology" OR "career training") sourcelang:english',
+  '(prison OR correctional OR detention) sourcelang:english',
+  '(housing OR construction OR cement OR "building materials") sourcelang:english',
+  '(agriculture OR "food processing" OR grain OR fertilizer) sourcelang:english',
+  '(wildfire OR "disaster resilience" OR "emergency response") sourcelang:english',
+  '(cybersecurity OR ransomware OR "data breach") sourcelang:english',
+  '(logistics OR shipping OR "supply chain" OR warehouse) sourcelang:english',
+  '("copper" OR "rare earth" OR steel OR "critical minerals") sourcelang:english'
+];
+
 const API = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
+const GDELT_API = 'https://api.gdeltproject.org/api/v2/doc/doc';
 const SOURCE = 'https://www.usaspending.gov/';
 const FIELDS = [
   'Award ID', 'Recipient Name', 'Awarding Agency', 'Awarding Sub Agency',
@@ -31,12 +53,14 @@ const FIELDS = [
 const clean = (value, max = 260) => typeof value === 'string'
   ? value.replace(/[\\u0000-\\u001f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, max)
   : null;
+const safeArticleUrl = value => { try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password ? u.href : null; } catch { return null; } };
+const gdeltDate = value => { const m = typeof value === 'string' && value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/); return m ? new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6])).toISOString() : null; };
 const amount = value => {
   const n = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function createPublicAwardCollector({ request = fetch } = {}) {
+export function createPublicAwardCollector({ request = fetch, newsDelayMs = 5200 } = {}) {
   return async function collectPublicAwards({ now = Date.now() } = {}) {
     const endDate = new Date(now).toISOString().slice(0, 10);
     const startDate = new Date(now - 365 * 86400000).toISOString().slice(0, 10);
@@ -118,14 +142,70 @@ export function createPublicAwardCollector({ request = fetch } = {}) {
       }
       if (evidence.length >= 36) break;
     }
+    const awardEvidence = evidence.slice();
+    const newsEvidence = [];
+    const newsSourceStatus = [];
+    const newsBatchSize = 6;
+    const newsBatchCount = Math.ceil(PUBLIC_NEWS_THEMES.length / newsBatchSize);
+    const newsSlot = Math.floor(now / (3 * 60 * 60 * 1000));
+    const newsStart = (newsSlot % newsBatchCount) * newsBatchSize;
+    const selectedNewsThemes = PUBLIC_NEWS_THEMES.slice(newsStart, newsStart + newsBatchSize);
+    const seenArticles = new Set();
+    for (let i = 0; i < selectedNewsThemes.length; i++) {
+      const theme = selectedNewsThemes[i];
+      if (i > 0 && newsDelayMs > 0) await new Promise(resolve => setTimeout(resolve, newsDelayMs));
+      try {
+        const url = new URL(GDELT_API);
+        url.searchParams.set('query', theme);
+        url.searchParams.set('mode', 'ArtList');
+        url.searchParams.set('format', 'json');
+        url.searchParams.set('timespan', '7d');
+        url.searchParams.set('maxrecords', '3');
+        url.searchParams.set('sort', 'DateDesc');
+        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(7000) });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const payload = await response.json();
+        const articles = Array.isArray(payload?.articles) ? payload.articles : [];
+        let returned = 0;
+        for (const article of articles) {
+          const articleUrl = safeArticleUrl(article.url);
+          const asOf = gdeltDate(article.seendate);
+          if (!articleUrl || !asOf || Date.parse(asOf) > now || now - Date.parse(asOf) > 7 * 86400000 || typeof article.title !== 'string' || seenArticles.has(articleUrl)) continue;
+          seenArticles.add(articleUrl);
+          newsEvidence.push({
+            id: 'market-news-' + (newsEvidence.length + 1),
+            type: 'market_news_article',
+            source: 'GDELT DOC 2.0 global news index',
+            url: articleUrl,
+            asOf,
+            theme,
+            headline: clean(article.title, 220),
+            publisher: clean(article.domain, 100),
+            sourceCountry: clean(article.sourcecountry, 60),
+            language: clean(article.language, 24)
+          });
+          returned++;
+          if (returned >= 2 || newsEvidence.length >= 24) break;
+        }
+        newsSourceStatus.push({ theme, status: 'available', returned });
+      } catch {
+        newsSourceStatus.push({ theme, status: 'unavailable', returned: 0 });
+      }
+    }
     return {
       source: 'USAspending.gov',
+      newsSource: 'GDELT DOC 2.0',
       sourceStatus,
-      evidence,
+      newsSourceStatus,
+      selectedNewsThemes: selectedNewsThemes.length,
+      evidence: [...awardEvidence, ...newsEvidence],
       requestedThemes: PUBLIC_AWARD_THEMES.length,
       successfulThemes: sourceStatus.filter(x => x.status === 'available').length,
-      awardCount: evidence.length,
-      period: { startDate, endDate }
+      awardCount: awardEvidence.length,
+      newsCount: newsEvidence.length,
+      period: { startDate, endDate },
+      newsPeriod: '7d',
+      newsSlot
     };
   };
 }
