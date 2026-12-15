@@ -6,7 +6,7 @@ See [learning workflow and verification](operations/LEARNING_RESEARCH.md).
 
 # Current automatic-trading release
 
-The tracker now includes a bounded Coinbase stock-order engine, durable signed order ledger, weekday scheduler, and owner-reviewed Start/Pause controls at `/#trading`. It stays OFF until the selected key has View + Trade, the owner confirms the stock account and settled USD, and accepts the exact proposed plan. The selected limits are $2 cumulative buys including fees and $10 stopping new buys. Savings reserves half the bot balance strictly above $200 only when enough verified cash is available; no external withdrawal or transfer is implemented.
+The tracker includes a bounded Coinbase stock-order engine, durable signed order ledger, weekday signal scheduler, and owner-reviewed Start/Pause controls at `/#trading`. The production engine creates one order proposal at a time; every buy and sell requires a separate owner approval before submission. The selected key must have View + Trade, and the owner must confirm the stock account and settled USD before starting. The selected limits are $2 cumulative buys including fees and $10 stopping new buys. Savings reserves half the bot balance strictly above $200 only when enough verified cash is available; no external withdrawal or transfer is implemented.
 
 See [current trading setup and validation](operations/TRADING_SETUP.md). No real financial order was placed for testing. Mechanical tests are not evidence of profitable returns. Existing manually tracked holdings and research remain separate from bot order records.
 
