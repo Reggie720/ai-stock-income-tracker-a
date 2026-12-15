@@ -223,11 +223,12 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       const auctionRows = Array.isArray(auctionPayload) ? auctionPayload
         : Array.isArray(auctionPayload?.Auctions) ? auctionPayload.Auctions
         : Array.isArray(auctionPayload?.auctions) ? auctionPayload.auctions
+        : Array.isArray(auctionPayload?.results) ? auctionPayload.results
         : Array.isArray(auctionPayload?.data) ? auctionPayload.data : [];
       const seenLots = new Set();
       for (const lot of auctionRows) {
         const saleNo = clean(lot?.SaleNo, 30), lotNo = clean(String(lot?.LotNo ?? ''), 12);
-        const itemName = clean(lot?.ItemName, 120), description = clean(lot?.LotDescript, 160);
+        const itemName = clean(lot?.ItemName, 120), description = clean(lot?.LotDescript || (Array.isArray(lot?.LotInfo) ? lot.LotInfo.map(info => info?.LotDescript).filter(Boolean).join(' ') : ''), 160);
         const key = saleNo && lotNo ? saleNo + '-' + lotNo : itemName + '|' + description;
         if (!key || seenLots.has(key) || (!itemName && !description)) continue;
         seenLots.add(key);
