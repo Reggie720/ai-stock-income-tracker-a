@@ -24,7 +24,7 @@ test('integrity recovery preserves the complete learning memory and advances ver
     const body = JSON.parse(options.body);
     assert.equal(body.expected, version);
     const { integrity, ...data } = body.next_data;
-    assert.equal(integrity, createHmac('sha256', secret).update('learning-lab\\n' + (version + 1) + '\\n' + canonical(data)).digest('hex'));
+    assert.equal(integrity, createHmac('sha256', secret).update('learning-lab\n' + (version + 1) + '\n' + canonical(data)).digest('hex'));
     saved = body.next_data;
     return new Response('true', { status: 200 });
   };
