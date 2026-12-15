@@ -206,6 +206,30 @@ test('opportunity outcomes score later 1, 5 and 20 session closes without callin
  const summary=summarizeOpportunityLearning([{category:'public_safety',links:[{symbol:'AXON',linkType:'sector_proxy',outcomes}]}]);
  assert.equal(summary[0].horizons['20d'].observed,1);assert.equal(summary[0].horizons['20d'].positive,1);
 });
+
+test('AI receives compact ticker-specific opportunity outcome evidence without unrelated symbols',async()=>{
+ const now=Date.parse('2026-12-15T22:00:00Z');let userPayload='';
+ const outcomes={'1d':{status:'observed',returnPct:0.8,sessionDate:'2026-12-11'},'5d':{status:'observed',returnPct:1.4,sessionDate:'2026-12-15'},'20d':{status:'observed',returnPct:-2.1,sessionDate:'2026-12-15'}};
+ const ledger=[
+  {id:'opportunity-O',sourceType:'government_award_signal',category:'public_project',sourceAt:'2026-12-10T00:00:00.000Z',title:'Public contract award to Realty Income',links:[{symbol:'O',linkType:'direct_recipient',baseline:{sessionDate:'2026-12-10',price:55},outcomes}]},
+  {id:'opportunity-CXW',sourceType:'government_award_signal',category:'corrections',sourceAt:'2026-12-10T00:00:00.000Z',title:'Correctional project sector context',links:[{symbol:'CXW',linkType:'sector_proxy',baseline:{sessionDate:'2026-12-10',price:25},outcomes}]}
+ ];
+ const collector=createResearchCollector({env:{FINNHUB_API_KEY:'test-only',GROQ_API_KEY:'test-only'},marketNewsDelayMs:0,request:async(url,opts)=>{
+  const u=new URL(String(url));
+  if(u.hostname==='api.groq.com'){
+   userPayload=JSON.parse(opts.body).messages[1].content;
+   return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:JSON.stringify({summary:'The system has completed 0 validated directional forecasts and has no validated predictive model.',stocks:[{symbol:'O',assessment:'Opportunity price history is mixed and not predictive.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['O-quote','memory','opportunity-outcome-summary-0'],risks:[],unknowns:['Event-price observations do not establish causation.']}]})}}]})};
+  }
+  if(u.hostname==='api.usaspending.gov')return {ok:true,json:async()=>({results:[]})};
+  if(u.hostname==='api.gdeltproject.org')return {ok:true,json:async()=>({articles:[]})};
+  if(u.hostname==='finnhub.io'&&u.pathname.endsWith('/stock/profile2'))return {ok:true,json:async()=>({ticker:'O',name:'Realty Income',finnhubIndustry:'REIT',exchange:'NYSE'})};
+  if(u.hostname==='finnhub.io'&&u.pathname.endsWith('/company-news'))return {ok:true,json:async()=>[]};
+  return {ok:true,json:async()=>({})};
+ }});
+ const report=await collector({feed:{stocks:[{symbol:'O',quote:55,quoteAt:new Date(now-60000).toISOString()}],alertLearning:[]},memory:{prospectiveForecasts:0,completedForecasts:0,trainingWindow:{},activeVersion:null,stockMemory:{},tradeResults:null,reports:[],historicalSheetArchive:[],opportunityLearningLedger:ledger},day:'2026-12-15',now,symbols:['O']});
+ assert.equal(report.aiStatus,'ready');assert.ok(userPayload.length<12000);
+ const payload=JSON.parse(userPayload);assert.ok(payload.evidence.some(x=>x.type==='opportunity_outcome_summary'&&x.symbol==='O'));assert.ok(payload.evidence.some(x=>x.type==='opportunity_outcome_example'&&x.links.some(link=>link.symbol==='O')));assert.ok(!payload.evidence.some(x=>x.symbol==='CXW'));assert.ok(!payload.evidence.some(x=>(x.links||[]).some(link=>link.symbol==='CXW')));
+});
 test('learning tick persists new opportunity events and later price outcomes in its existing signed state',async()=>{
  let clock=time;const db=store();
  const event={id:'opportunity-persist',sourceType:'government_award_signal',category:'corrections',sourceAt:new Date(time).toISOString(),title:'Prison project',links:[{symbol:'CXW',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
