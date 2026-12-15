@@ -119,7 +119,7 @@ export function historicalSheetAudit(reports=[],dailyHistory=[],now=Date.now()){
 }
 export function historicalSheetArchive(reports=[]){
  const all=Array.isArray(reports)?reports:[];
- return RESEARCH_SYMBOLS.map(symbol=>{const history=[];for(const report of all){for(const note of report.interpretation?.stocks||[]){if(note.symbol!==symbol)continue;const quote=(report.evidence||[]).find(x=>x.id===symbol+'-quote'&&x.type==='price');history.push({day:report.day||null,at:report.at||null,assessment:String(note.assessment||'').slice(0,260),priceBias:historicalBias(note),horizon:note.horizon||'unspecified',risks:(note.risks||[]).slice(0,2).map(x=>String(x).slice(0,140)),unknowns:(note.unknowns||[]).slice(0,2).map(x=>String(x).slice(0,140)),quote:quote?{price:quote.price,asOf:quote.asOf,stale:quote.stale}:null});}}return {symbol,sheets:history.length,history};});
+ return RESEARCH_SYMBOLS.map(symbol=>{const history=[];for(const report of all){for(const note of report.interpretation?.stocks||[]){if(note.symbol!==symbol)continue;history.push([report.day||null,historicalBias(note),note.horizon||'unspecified',String(note.assessment||'').slice(0,150)]);}}return {symbol,sheets:history.length,history};});
 }
 export function labView(s,feed,now,legacy=null,positions={}){
  validateLab(s);const observed=s.observations.filter(x=>x.status==='observed'),dates=new Set(observed.map(x=>x.day));
