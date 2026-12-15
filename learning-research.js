@@ -160,7 +160,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
   const cachedMarketOpportunity=(memory?.reports||[]).find(r=>r?.marketOpportunityResearch?.schemaVersion===9&&r?.marketOpportunityResearch?.slot===awardSlot&&r.marketOpportunityResearch.samSourceStatus&&typeof r.marketOpportunityResearch.samSourceStatus==='object'&&Array.isArray(r.marketOpportunityResearch.sourceStatus)&&r.marketOpportunityResearch.sourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.marketOpportunityResearch.newsSourceStatus)&&r.marketOpportunityResearch.newsSourceStatus.every(x=>x.status==='available'||x.errorType||x.errorMessage)&&Array.isArray(r.evidence));
   const publicOpportunityPromise=cachedMarketOpportunity?Promise.resolve(null):collectPublicAwards({now}).catch(()=>null);
   const fallbackDailyCandle=async(symbol,from,to)=>{
-   const yahooSymbol=String(symbol).replace(/\\./g,'-');
+   const yahooSymbol=String(symbol).replace(/[.]/g,'-');
    try{
     const u=new URL('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(yahooSymbol));
     u.searchParams.set('period1',String(from));u.searchParams.set('period2',String(to+86400));u.searchParams.set('interval','1d');
@@ -177,7 +177,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
     const u=new URL('https://stooq.com/q/d/l/');u.searchParams.set('s',String(symbol).toLowerCase().replace(/\\./g,'-')+'.us');u.searchParams.set('i','d');u.searchParams.set('d1',d1);u.searchParams.set('d2',d2);
     const response=await request(u.href,{headers:{'Accept':'text/csv','User-Agent':'Mozilla/5.0 AI-Stock-Income-Tracker/2.0'},redirect:'error',signal:AbortSignal.timeout(12000)});
     if(!response.ok)throw Error('Yahoo Finance '+String(yahooError?.message||'unavailable')+'; Stooq HTTP '+response.status);
-    const lines=(await response.text()).trim().split(/\\r?\\n/).slice(1),values=lines.map(line=>{const cells=line.split(',');return {time:Math.floor(Date.parse(cells[0]+'T00:00:00Z')/1000),close:Number(cells[4])};}).filter(x=>Number.isFinite(x.time)&&Number.isFinite(x.close)&&x.close>0);
+    const lines=(await response.text()).trim().split('\n').slice(1),values=lines.map(line=>{const cells=line.split(',');return {time:Math.floor(Date.parse(cells[0]+'T00:00:00Z')/1000),close:Number(cells[4])};}).filter(x=>Number.isFinite(x.time)&&Number.isFinite(x.close)&&x.close>0);
     if(!values.length)throw Error('Yahoo Finance '+String(yahooError?.message||'unavailable')+'; Stooq returned no daily prices');
     return {candle:{s:'ok',t:values.map(x=>x.time),c:values.map(x=>x.close)},source:'Stooq'};
    }
