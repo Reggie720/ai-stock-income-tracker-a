@@ -134,6 +134,7 @@ export function labView(s,feed,now,legacy=null,positions={}){
 export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,id=randomUUID}){
  return {
   async export(){const row=await store.read();const {lease,...data}=row.data;return {exportedAt:new Date(now()).toISOString(),format:'stock-tracker-learning-v1',data};},
+  async repairIntegrity(){if(typeof store.repairIntegrity!=='function')throw Error('Learning integrity recovery is unavailable');return store.repairIntegrity();},
   async read(){const row=await store.read();let f=null,t=null;try{f=await feed();}catch{}try{t=await tradeStatus();}catch{}return labView(row.data,f,now(),f?.learning||null,t?.positions||{});},
   async ranking(f){try{const row=await store.read();return learnedRanking(row.data,f,now());}catch{return [];}},
   async tick({refreshResearch=false}={}){
