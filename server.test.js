@@ -5,7 +5,6 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { dividendReportLines, normalizeDividend } from './dividends.js';
-import {createExecutionBroker,createFeeScheduleVerifier} from './coinbase-execution.js';
 
 const source=(await fs.readFile(new URL('./server.js',import.meta.url),'utf8'))
  .replace(/^import .*;\n/gm,'').replaceAll('import.meta.url',JSON.stringify(import.meta.url));
@@ -15,7 +14,6 @@ function harness(responses,{model='openai/gpt-oss-20b',quoteFailure=false,divide
  const context=vm.createContext({
   http:{createServer(fn){handler=fn;return {listen(){}};}},
   fs:{readFile:async()=>{throw Error('No saved state');},mkdir:async()=>{},writeFile:async(_,data)=>{saved=JSON.parse(data);},rename:async()=>{}},
-  createExecutionBroker,createFeeScheduleVerifier,
   dividendReportLines,dividendProfile:async symbol=>{if(!dividendData)throw Error('No dividend record');return normalizeDividend({...dividendData,symbol},symbol);},
   path,fileURLToPath,process:{env:{GROQ_API_KEY:'test-only',GROQ_MODEL:model,FINNHUB_API_KEY:'test-only',RENDER_GIT_COMMIT:'test-revision'}},
   AbortSignal,URL,structuredClone,console,Buffer,
