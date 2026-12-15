@@ -339,7 +339,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     }
 
     return {
-      schemaVersion: 5,
+      schemaVersion: 6,
       source: 'USAspending.gov',
       newsSource: 'GDELT DOC 2.0',
       auctionSource: 'GSA Auctions public listings API',
