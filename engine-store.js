@@ -1,6 +1,6 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {validateEngine,emptyEngine} from './trading-engine.js';
-export function canonical(value){if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';return JSON.stringify(value);}
+export function canonical(value){if(Array.isArray(value))return '['+Array.from(value,v=>v===undefined||typeof v==='function'||typeof v==='symbol'?'null':canonical(v)).join(',')+']';if(value&&typeof value==='object')return '{'+Object.keys(value).filter(k=>value[k]!==undefined&&typeof value[k]!=='function'&&typeof value[k]!=='symbol').sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';return JSON.stringify(value);}
 export function createEngineStore(config,{key=()=>process.env.COINBASE_LEDGER_SIGNING_KEY}={}){
  const sign=(version,data)=>{const secret=key();if(typeof secret!=='string'||secret.length<32)throw Error('Trading integrity setup is incomplete');return createHmac('sha256',secret).update(String(version)+'\n'+canonical(data)).digest('hex');};
  const settings=()=>{const c=config();if(!c)throw Error('Durable server storage is required for live trading');return c;};
