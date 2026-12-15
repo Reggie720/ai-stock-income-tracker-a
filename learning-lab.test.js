@@ -4,7 +4,7 @@ import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
 import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness,compactStoredReport} from './learning-lab.js';
-import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence,buildOpportunitySignals,collectOpportunityOutcomeUpdates,summarizeOpportunityLearning} from './learning-research.js';
+import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence,buildOpportunitySignals,collectOpportunityOutcomeUpdates,summarizeOpportunityLearning,summarizeOpportunityLearningGlobal} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
 function stock(symbol='O',end=time,base=50){const history=Array.from({length:13},(_,i)=>({at:new Date(end-(12-i)*5*60000).toISOString(),price:base+i*.01}));return {symbol,quote:history.at(-1).price,quoteAt:history.at(-1).at,history,pattern:{qualifies:true}};}
@@ -251,6 +251,13 @@ test('AI receives compact ticker-specific opportunity outcome evidence without u
  const payload=JSON.parse(userPayload);assert.ok(payload.evidence.some(x=>x.type==='opportunity_outcome_summary'&&x.symbol==='O'));assert.ok(payload.evidence.some(x=>x.type==='opportunity_outcome_example'&&x.links.some(link=>link.symbol==='O')));assert.ok(!payload.evidence.some(x=>x.symbol==='CXW'));assert.ok(!payload.evidence.some(x=>(x.links||[]).some(link=>link.symbol==='CXW')));
 });
 
+
+test('global project outcome evidence is stratified by category and link type and cannot predict one ticker alone',()=>{
+ const global=summarizeOpportunityLearningGlobal([{id:'a',category:'corrections',links:[{symbol:'CXW',linkType:'direct_recipient',outcomes:{'1d':{status:'observed',returnPct:2}}},{symbol:'GEO',linkType:'sector_proxy',outcomes:{'1d':{status:'observed',returnPct:-1}}}]}],time);
+ assert.equal(global.type,'opportunity_outcome_global_summary');assert.equal(global.summary.eventCount,1);assert.equal(global.summary.linkCount,2);assert.equal(global.summary.observations,2);assert.equal(global.summary.categories.length,2);
+ const note={summary:'A broad public-project pattern was observed.',stocks:[{symbol:'AAA',assessment:'The global sample suggests a positive pattern.',priceBias:'bullish',horizon:'1w',evidenceIds:[global.id],risks:[],unknowns:[]}]};
+ const checked=validateResearchNote(note,[global],['AAA']);assert.equal(checked.stocks[0].priceBias,'not_enough_evidence');assert.equal(checked.stocks[0].evidenceIds[0],global.id);
+});
 test('stored research reports preserve full evidence in a compressed archive while keeping price and opportunity rows readable',()=>{
  const evidence=[
   {id:'O-quote',symbol:'O',type:'price',price:55.25,asOf:'2026-12-15T22:00:00Z'},
