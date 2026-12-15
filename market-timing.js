@@ -47,7 +47,7 @@ function evaluate(symbol,stock,dailyHistory,now){
  const monthlyReady=daily.length>=21&&monthlyDrawdown!==null&&monthlyDrawdown<=-2&&oneDay!==null&&oneDay>0&&dailyReversal&&rsi14!==null&&rsi14<=55;
  if(daily.length<21)reasons.monthly.push('Need at least 21 daily sessions');else if(!monthlyReady)reasons.monthly.push('No confirmed monthly pullback and reversal');
  const trend=ema5!==null&&ema20!==null?(ema5>ema20?'up':ema5<ema20?'down':'flat'):'insufficient_history';
- return {symbol,asOf:stock?.quoteAt|| (daily.at(-1)?new Date(daily.at(-1).at).toISOString():null),price:current,dailySessions:daily.length,indicators:{oneDayReturnPct:oneDay,fiveDayReturnPct:fiveDay,twentyDayReturnPct:twentyDay,weeklyDrawdownPct:weeklyDrawdown,monthlyDrawdownPct:monthlyDrawdown,rsi14,ema5,ema10,ema20,trend},fast:{status:fastReady?'WATCH_BUY':'WAIT',horizon:'intraday',samples:fast.samples,spanMinutes:fast.spanMinutes??null,returnPct:fast.returnPct??null,drawdownPct:fast.drawdownPct??null,reboundPct:fast.reboundPct??null,reasons:reasons.fast},weekly:{status:weeklyReady?'WATCH_BUY':'WAIT',horizon:'weekly',reasons:reasons.weekly},monthly:{status:monthlyReady?'WATCH_BUY':'WAIT',horizon:'monthly',reasons:reasons.monthly},dataQuality:{dailyHistoryReady:daily.length>=21,intradayReady:fast.ready,quoteFresh:!!stock?.quoteAt&&now-Date.parse(stock.quoteAt)<=3*MINUTE},label:'Research watch only. Not an order instruction; no trade is placed.'};
+ return {symbol,asOf:stock?.quoteAt|| (daily.at(-1)?new Date(daily.at(-1).at).toISOString():null),price:current,dailySessions:daily.length,indicators:{oneDayReturnPct:oneDay,fiveDayReturnPct:fiveDay,twentyDayReturnPct:twentyDay,weeklyDrawdownPct:weeklyDrawdown,monthlyDrawdownPct:monthlyDrawdown,rsi14,ema5,ema10,ema20,trend},fast:{status:fastReady?'WATCH_BUY':'WAIT',horizon:'intraday',samples:fast.samples,spanMinutes:fast.spanMinutes??null,returnPct:fast.returnPct??null,drawdownPct:fast.drawdownPct??null,reboundPct:fast.reboundPct??null,reasons:reasons.fast},weekly:{status:weeklyReady?'WATCH_BUY':'WAIT',horizon:'weekly',reasons:reasons.weekly},monthly:{status:monthlyReady?'WATCH_BUY':'WAIT',horizon:'monthly',reasons:reasons.monthly},dataQuality:{dailyHistoryReady:daily.length>=21,intradayReady:fast.ready,quoteFresh:!!stock?.quoteAt&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE},label:'Research watch only. Not an order instruction; no trade is placed.'};
 }
 export function buildMarketTimingBoard({dailyHistory=[],stocks=[],now=Date.now()}={}){
  const board=(Array.isArray(stocks)?stocks:[]).map(stock=>evaluate(stock.symbol,stock,dailyHistory,now));
@@ -71,7 +71,7 @@ export function advanceTimingLearning(input,feed,now){
  if(marketOpen&&feed?.monitor?.enabled===true){
   for(const item of board.stocks){
    const stock=(feed.stocks||[]).find(x=>x.symbol===item.symbol);
-   if(!stock||!finite(stock.quote)||!stock.quoteAt||now-Date.parse(stock.quoteAt)>3*MINUTE)continue;
+   if(!stock||!finite(stock.quote)||!stock.quoteAt||Date.parse(stock.quoteAt)>now||now-Date.parse(stock.quoteAt)>3*MINUTE)continue;
    for(const timeframe of ['fast','weekly','monthly']){
     if(item[timeframe].status!=='WATCH_BUY')continue;
     const id=[session(now).day,item.symbol,timeframe].join(':');
