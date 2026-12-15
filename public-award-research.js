@@ -171,7 +171,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         url.searchParams.set('timespan', '7d');
         url.searchParams.set('maxrecords', '3');
         url.searchParams.set('sort', 'DateDesc');
-        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(7000) });
+        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(12000) });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const payload = await response.json();
         const articles = Array.isArray(payload?.articles) ? payload.articles : [];
