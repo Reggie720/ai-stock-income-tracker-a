@@ -174,7 +174,9 @@ async function monitorFeed(){
  if(!config)throw Error('Automatic monitoring requires the configured server storage');
  const rows=await databaseRequest({...config,url:config.url.replace(/stock_tracker_state$/,'stock_tracker_monitor_feed')},'?id=eq.main&select=data');
  if(rows.length!==1||!rows[0].data||typeof rows[0].data!=='object')throw Error('Monitoring status is not ready; retry shortly');
- return rows[0].data;
+ const from=new Date(Date.now()-120*86400000).toISOString().slice(0,10);
+ const dailyHistory=await databaseRequest({...config,url:config.url.replace(/stock_tracker_state$/,'stock_tracker_company_daily_quotes')},'?select=symbol,session_date,quote_at,price&session_date=gte.'+from+'&order=quote_at.asc&limit=2500');
+ return {...rows[0].data,dailyHistory};
 }
 
 async function storageStatus(){
