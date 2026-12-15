@@ -95,6 +95,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
           return {
             theme,
             status: 'available',
+            httpStatus: response.status,
             rows: rows.map(row => ({
               theme,
               awardId: clean(row['Award ID'], 100),
@@ -115,8 +116,8 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
               recipientUei: clean(row['Recipient UEI'], 24)
             })).filter(row => row.awardId || row.recipient || row.description)
           };
-        } catch {
-          return { theme, status: 'unavailable', rows: [] };
+        } catch (error) {
+          return { theme, status: 'unavailable', errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned', rows: [] };
         }
       }));
       results.push(...batchResults);
@@ -187,9 +188,9 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
           returned++;
           if (returned >= 2 || newsEvidence.length >= 24) break;
         }
-        newsSourceStatus.push({ theme, status: 'available', returned });
-      } catch {
-        newsSourceStatus.push({ theme, status: 'unavailable', returned: 0 });
+        newsSourceStatus.push({ theme, status: 'available', returned, httpStatus: response.status });
+      } catch (error) {
+        newsSourceStatus.push({ theme, status: 'unavailable', returned: 0, errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned' });
       }
     }
     return {
