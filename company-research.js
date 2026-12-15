@@ -27,6 +27,26 @@ export const COMPANIES = [
  {"symbol": "CRUS", "name": "Cirrus Logic", "brands": ["Cirrus Logic"], "group": "Chips & computers", "source": "https://investor.cirrus.com/", "coinbaseCatalog": "Not checked; research only", "catalogChecked": null},
  {"symbol": "DELL", "name": "Dell Technologies", "brands": ["Dell Technologies"], "group": "Chips & computers", "source": "https://investors.delltechnologies.com/", "coinbaseCatalog": "Not checked; research only", "catalogChecked": null},
  {"symbol": "LOGI", "name": "Logitech", "brands": ["Logitech"], "group": "Chips & computers", "source": "https://ir.logitech.com/", "coinbaseCatalog": "Not checked; research only", "catalogChecked": null}
+
+ // Corrections, detention and facility operations: research only; no order permissions.
+ {symbol:'CXW',name:'CoreCivic',brands:['CoreCivic','Corrections Corporation of America','CCA','Prairie Correctional Facility','Appleton Facility'],group:'Corrections & detention services',source:'https://ir.corecivic.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'GEO',name:'The GEO Group',brands:['GEO Group','GEO Secure Services','BI Incorporated','GEO Care'],group:'Corrections & detention services',source:'https://investors.geogroup.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ // Publicly traded contractors and suppliers that may win institutional, school or corrections projects.
+ {symbol:'J',name:'Jacobs Solutions',brands:['Jacobs','Jacobs Solutions'],group:'Public infrastructure & institutional construction',source:'https://invest.jacobs.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'ACM',name:'AECOM',brands:['AECOM'],group:'Public infrastructure & institutional construction',source:'https://investors.aecom.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'STRL',name:'Sterling Infrastructure',brands:['Sterling Infrastructure','Sterling'],group:'Public infrastructure & institutional construction',source:'https://ir.strlco.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'EME',name:'EMCOR Group',brands:['EMCOR'],group:'Building systems & facility construction',source:'https://investors.emcorgroup.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'FIX',name:'Comfort Systems USA',brands:['Comfort Systems USA'],group:'Building systems & facility construction',source:'https://investors.comfortsystemsusa.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'APG',name:'APi Group',brands:['APi Group'],group:'Building safety & facility systems',source:'https://ir.apigroupinc.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'MTZ',name:'MasTec',brands:['MasTec'],group:'Public infrastructure & institutional construction',source:'https://investors.mastec.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'PRIM',name:'Primoris Services',brands:['Primoris','Primoris Services'],group:'Public infrastructure & institutional construction',source:'https://investors.prim.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'LDOS',name:'Leidos Holdings',brands:['Leidos','Leidos Holdings'],group:'Government technology & services',source:'https://investors.leidos.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'MSI',name:'Motorola Solutions',brands:['Motorola Solutions','Avigilon'],group:'Public safety & security technology',source:'https://www.motorolasolutions.com/en_us/about/investor-relations.html',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'AXON',name:'Axon Enterprise',brands:['Axon','Axon Enterprise'],group:'Public safety & security technology',source:'https://investor.axon.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ // Education providers and school-support businesses; distinguish operators from construction contractors.
+ {symbol:'LRN',name:'Stride',brands:['Stride','K12','Stride Learning'],group:'Education & school services',source:'https://investors.stridelearning.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'STRA',name:'Strategic Education',brands:['Strategic Education','Strayer University','Capella University'],group:'Education & school services',source:'https://investor.strategiceducation.com/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
+ {symbol:'UTI',name:'Universal Technical Institute',brands:['Universal Technical Institute','UTI','MIAT'],group:'Education & school services',source:'https://investor.uti.edu/',coinbaseCatalog:'Not checked; research only',catalogChecked:null},
 ];
 export const COMPANY_SYMBOLS=COMPANIES.map(x=>x.symbol);
 export const RESEARCH_SYMBOLS=[...new Set(['SGOV','JEPI','DIVO','O',...COMPANY_SYMBOLS])];
