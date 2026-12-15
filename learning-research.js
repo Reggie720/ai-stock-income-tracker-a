@@ -114,7 +114,7 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
    if(['opportunity_outcome_example','opportunity_event_link'].includes(source.type)&&!(source.links||[]).some(link=>link.symbol===n.symbol))return false;
    return true;
   });
-  const sourceWarnings=originalIds.filter(id=>!validIds.includes(id)).slice(0,8),unsupported=sourceWarnings.length>0||validIds.length===0;
+  const sourceWarnings=originalIds.filter(id=>!validIds.includes(id)).slice(0,8),directIds=validIds.filter(id=>!['learning_memory','market_alert_learning_summary','opportunity_outcome_global_summary'].includes(evidenceById.get(id)?.type)),unsupported=sourceWarnings.length>0||directIds.length===0;
   seen.add(n.symbol);
   return {symbol:n.symbol,assessment:clean(unsupported?'Some AI source references could not be verified; no directional conclusion is accepted.':n.assessment,1000),priceBias:unsupported?'not_enough_evidence':(n.priceBias||'not_enough_evidence'),horizon:n.horizon||'unspecified',evidenceIds:validIds,...(sourceWarnings.length?{sourceWarnings}:{}),risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
  });
@@ -246,6 +246,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
   evidence.push(...opportunitySignals.map(event=>({id:event.id,type:'opportunity_event_link',category:event.category,sourceType:event.sourceType,sourceAt:event.sourceAt,title:event.title,recipient:event.recipient,agency:event.agency,links:event.links.map(link=>({symbol:link.symbol,linkType:link.linkType}))})));
   evidence.push(...opportunityOutcomeSummary.map((row,i)=>({id:'opportunity-outcome-summary-'+i,type:'opportunity_outcome_summary',...row})));
   evidence.push(...opportunityOutcomeExamples.map((row,i)=>({id:'opportunity-outcome-example-'+i,type:'opportunity_outcome_example',...row})));
+  evidence.push(opportunityOutcomeGlobalSummary);
   const aiTypes=new Set(['learning_memory','price','company_profile','news_headline','market_alert_symbol_summary','market_alert_learning_summary','opportunity_event_link','opportunity_outcome_summary','opportunity_outcome_example','opportunity_outcome_global_summary','prior_research_sheet','historical_research_archive_summary']);
   const aiSource=evidence.filter(item=>{
    if(!aiTypes.has(item.type))return false;
