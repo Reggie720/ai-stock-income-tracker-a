@@ -1,13 +1,14 @@
 import {randomUUID} from 'node:crypto';
 import {PLAN,session,units} from './trading-engine.js';
 import {COMPANIES,RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
+import {buildMarketTimingBoard,advanceTimingLearning} from './market-timing.js';
 // Preserve the existing short-horizon model and its measured sample history.
 export const SYMBOLS=['SGOV','JEPI','DIVO','O','SUNB','WMT','ACI','KR','QSR'];
 const MINUTE=60000,DAY=86400000;
 const clone=x=>structuredClone(x);
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
-export function emptyLab(){return {schema:1,lastTick:null,lastReview:null,observations:[],models:[],reviews:[],activeVersion:null,reports:[],researchAttempts:[],lifetime:{observed:0,scored:0,unavailable:0},stockMemory:{},lastQuotes:{},status:'Collecting prospective evidence',lease:null,tradeResults:null};}
-export function validateLab(s){if(!s||s.schema!==1||!Array.isArray(s.observations)||s.observations.length>2100||!Array.isArray(s.models)||!Array.isArray(s.reports)||!s.lifetime||!s.stockMemory)throw Error('Invalid learning memory');return s;}
+export function emptyLab(){return {schema:1,lastTick:null,lastReview:null,observations:[],models:[],reviews:[],activeVersion:null,reports:[],researchAttempts:[],lifetime:{observed:0,scored:0,unavailable:0},stockMemory:{},lastQuotes:{},status:'Collecting prospective evidence',lease:null,tradeResults:null,timingObservations:[],timingStats:null,marketTiming:null};}
+export function validateLab(s){if(!s||s.schema!==1||!Array.isArray(s.observations)||s.observations.length>2100||!Array.isArray(s.models)||!Array.isArray(s.reports)||!s.lifetime||!s.stockMemory)throw Error('Invalid learning memory');if(!Array.isArray(s.timingObservations))s.timingObservations=[];return s;}
 function fresh(t,now,age){const n=Date.parse(t);return Number.isFinite(n)&&n<=now&&now-n<=age;}
 export function features(stock,now){
  if(!SYMBOLS.includes(stock?.symbol)||!finite(stock.quote)||stock.quote<=0||!fresh(stock.quoteAt,now,5*MINUTE))return null;
@@ -93,9 +94,36 @@ export function botResults(history=[]){
  }
  return {filledOrderRecords:history.length,saleFills:sales,realizedNetCents:String(net),recordedFeesUsd:fees,openBotPositions:Object.keys(positions).length,basis:'Reconciled Coinbase fills only; price forecasts and paper trades are excluded'};
 }
+function historicalBias(note){
+ if(['bullish','bearish','neutral','not_enough_evidence'].includes(note?.priceBias))return note.priceBias;
+ const text=String(note?.assessment||'');
+ if(/\\b(price|share price|stock)\\b.{0,45}\\b(rise|rising|rebound|recover|upward|higher|upside)\\b/i.test(text))return 'bullish';
+ if(/\\b(price|share price|stock)\\b.{0,45}\\b(fall|falling|decline|downward|lower|downside)\\b/i.test(text))return 'bearish';
+ return 'not_enough_evidence';
+}
+export function historicalSheetAudit(reports=[],dailyHistory=[]){
+ const rows=Array.isArray(dailyHistory)?dailyHistory:[],notes=[];
+ for(const report of Array.isArray(reports)?reports:[]){
+  const at=Date.parse(report.at||report.day);if(!Number.isFinite(at))continue;
+  for(const note of report.interpretation?.stocks||[]){
+   const symbol=note.symbol;if(!RESEARCH_SYMBOLS.includes(symbol))continue;
+   const series=rows.filter(x=>x.symbol===symbol&&Number.isFinite(Date.parse(x.quote_at))&&Date.parse(x.quote_at)<=at&&Number.isFinite(Number(x.price))&&Number(x.price)>0).sort((a,b)=>Date.parse(a.quote_at)-Date.parse(b.quote_at));
+   const base=series.at(-1);if(!base)continue;
+   const future=rows.filter(x=>x.symbol===symbol&&String(x.session_date)>String(base.session_date)&&Number.isFinite(Number(x.price))&&Number(x.price)>0).sort((a,b)=>String(a.session_date).localeCompare(String(b.session_date)));
+   const outcomes={};for(const h of [1,5,20])if(future.length>=h){const target=future[h-1],change=100*(Number(target.price)/Number(base.price)-1);outcomes[h+'d']={sessionDate:target.session_date,returnPct:change};}
+   notes.push({day:report.day,symbol,bias:historicalBias(note),basisDate:base.session_date,basisPrice:Number(base.price),outcomes});
+  }
+ }
+ const scored={};for(const h of ['1d','5d','20d']){const eligible=notes.filter(x=>['bullish','bearish'].includes(x.bias)&&x.outcomes[h]);const correct=eligible.filter(x=>x.bias==='bullish'?x.outcomes[h].returnPct>0:x.outcomes[h].returnPct<0);scored[h]={directionalCalls:eligible.length,accuracy:eligible.length?correct.length/eligible.length:null,averageReturnPct:eligible.length?eligible.reduce((n,x)=>n+x.outcomes[h].returnPct,0)/eligible.length:null};}
+ return {sheetsReviewed:new Set(notes.map(x=>x.day)).size,notesWithObservedBasis:notes.length,directionalCalls:notes.filter(x=>['bullish','bearish'].includes(x.bias)).length,unscored:notes.filter(x=>x.bias==='not_enough_evidence'||x.bias==='neutral').length,scored,notes:notes.slice(-120).reverse(),limits:'Historical notes are scored only when they contain an explicit directional view and a recorded later daily price. Missing history, vague language and stale/unsupported claims are not counted as correct or incorrect. Close-to-close outcomes are not trade profits.'};
+}
+export function historicalSheetArchive(reports=[]){
+ const all=Array.isArray(reports)?reports:[];
+ return RESEARCH_SYMBOLS.map(symbol=>{const history=[];for(const report of all){for(const note of report.interpretation?.stocks||[]){if(note.symbol!==symbol)continue;const quote=(report.evidence||[]).find(x=>x.id===symbol+'-quote'&&x.type==='price');history.push({day:report.day||null,at:report.at||null,assessment:String(note.assessment||'').slice(0,260),priceBias:historicalBias(note),horizon:note.horizon||'unspecified',risks:(note.risks||[]).slice(0,2).map(x=>String(x).slice(0,140)),unknowns:(note.unknowns||[]).slice(0,2).map(x=>String(x).slice(0,140)),quote:quote?{price:quote.price,asOf:quote.asOf,stale:quote.stale}:null});}}return {symbol,sheets:history.length,history};});
+}
 export function labView(s,feed,now,legacy=null){
  validateLab(s);const observed=s.observations.filter(x=>x.status==='observed'),dates=new Set(observed.map(x=>x.day));
- return {enabled:true,researchCompanies:COMPANIES,researchSymbols:RESEARCH_SYMBOLS,researchBatches:RESEARCH_BATCHES,lastTick:s.lastTick,status:s.status+(s.feedDiagnostics?' · Feed '+(s.feedDiagnostics.feedAgeSeconds===null?'unavailable':s.feedDiagnostics.feedAgeSeconds+'s old')+' · '+(s.feedDiagnostics.sessionOpen?'Research session open':'Research session closed')+' · '+s.feedDiagnostics.stocks.filter(x=>x.featuresReady).length+' stocks with usable samples':''),feedDiagnostics:s.feedDiagnostics??null,prospectiveForecasts:s.lifetime.observed,completedForecasts:s.lifetime.scored,unavailableForecasts:s.lifetime.unavailable,trainingWindow:{examples:observed.length,sessions:dates.size,minimumExamples:40,minimumSessions:8},activeVersion:s.activeVersion,ranking:learnedRanking(s,feed,now),stockMemory:SYMBOLS.map(symbol=>({symbol,...s.stockMemory[symbol]})),recentForecasts:s.observations.slice(-20).reverse(),reviews:s.reviews.slice(-5).reverse(),reports:s.reports.slice(-12).reverse(),tradeResults:s.tradeResults,legacyLearning:legacy,limits:'Learning predicts later sampled prices, not profits. Research candidates are tested chronologically. Only validated ranking reorders approved signal-qualified stocks; it cannot raise budgets, broaden the watchlist, change entry/exit rules or alter the separately authorized one-time purchase.'};
+ return {enabled:true,researchCompanies:COMPANIES,researchSymbols:RESEARCH_SYMBOLS,researchBatches:RESEARCH_BATCHES,lastTick:s.lastTick,status:s.status+(s.feedDiagnostics?' · Feed '+(s.feedDiagnostics.feedAgeSeconds===null?'unavailable':s.feedDiagnostics.feedAgeSeconds+'s old')+' · '+(s.feedDiagnostics.sessionOpen?'Research session open':'Research session closed')+' · '+s.feedDiagnostics.stocks.filter(x=>x.featuresReady).length+' stocks with usable samples':''),feedDiagnostics:s.feedDiagnostics??null,prospectiveForecasts:s.lifetime.observed,completedForecasts:s.lifetime.scored,unavailableForecasts:s.lifetime.unavailable,trainingWindow:{examples:observed.length,sessions:dates.size,minimumExamples:40,minimumSessions:8},activeVersion:s.activeVersion,ranking:learnedRanking(s,feed,now),stockMemory:SYMBOLS.map(symbol=>({symbol,...s.stockMemory[symbol]})),recentForecasts:s.observations.slice(-20).reverse(),reviews:s.reviews.slice(-5).reverse(),reports:s.reports.slice(-12).reverse(),historicalSheetCount:s.reports.length,historicalSheetArchive:historicalSheetArchive(s.reports),historicalSheetAudit:historicalSheetAudit(s.reports,feed?.dailyHistory),marketTiming:s.marketTiming||buildMarketTimingBoard({dailyHistory:feed?.dailyHistory,stocks:feed?.stocks,now}),timingLearning:{observations:s.timingObservations.length,stats:s.timingStats||null,minimumLiveEvidence:'Not eligible for live trading; multi-timeframe observations are paper-only until sufficient out-of-sample validation and a separately approved plan.'},tradeResults:s.tradeResults,legacyLearning:legacy,limits:'Learning predicts later sampled prices, not profits. Research candidates are tested chronologically. Only validated ranking reorders approved signal-qualified stocks; it cannot raise budgets, broaden the watchlist, change entry/exit rules or alter the separately authorized one-time purchase. Market-timing signals are paper observations only and never submit orders.'};
 }
 export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,id=randomUUID}){
  return {
@@ -108,6 +136,7 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
    let f=null;try{f=await feed();}catch{}
    const observedTime=now();
    let next=advanceLab(claimed,f,observedTime);
+   const timing=advanceTimingLearning(claimed,f,observedTime);next.timingObservations=timing.observations;next.timingStats=timing.stats;next.marketTiming=timing.board;
    const feedAge=Date.parse(f?.updatedAt);
    next.feedDiagnostics={checkedAt:new Date(observedTime).toISOString(),feedUpdatedAt:f?.updatedAt??null,feedAgeSeconds:Number.isFinite(feedAge)?Math.round((observedTime-feedAge)/1000):null,sessionOpen:session(observedTime).open,monitorEnabled:f?.monitor?.enabled===true,stocks:(f?.stocks||[]).map(stock=>({symbol:stock.symbol,quoteAt:stock.quoteAt??null,historySamples:Array.isArray(stock.history)?stock.history.length:0,featuresReady:!!features(stock,observedTime)}))};
    try{const t=await tradeStatus();next.tradeResults=botResults(t.history);}catch{next.tradeResults={unavailable:true};}
