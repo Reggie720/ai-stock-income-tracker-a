@@ -183,13 +183,12 @@ test('pushed hourly research alerts and their later outcomes become sourced AI l
   {id:827,symbol:'URI',createdAt:'2026-12-15T19:00:00Z',metrics:{},outcomes:[]},
   {id:828,symbol:'AAPL',createdAt:'2026-12-15T16:36:00Z',metrics:{},outcomes:[]}
  ],alertLearningSummary:{mode:'Bounded automatic rule learning',real_alerts:271,outcomes:[{horizon_minutes:60,observed:197}]}},['URI'],now);
- const uri=rows.find(x=>x.id==='market-alert-826');
- assert.ok(uri);assert.equal(uri.signal.entryPrice,1030.51);assert.equal(uri.outcomes.length,3);assert.equal(uri.outcomes[2].returnPercent,.180493);assert.equal(uri.feedback,'useful');
- const uriSummary=rows.find(x=>x.id==='market-alert-summary-URI');assert.equal(uriSummary.alertCount,1);assert.equal(uriSummary.horizons.find(x=>x.horizonMinutes===60).positive,1);
- assert.equal(rows.some(x=>x.id==='market-alert-827'),false);assert.equal(rows.some(x=>x.id==='market-alert-828'),false);
- const note={summary:'URI alert outcomes were positive at all three measured horizons.',stocks:[{symbol:'URI',assessment:'The saved alert had positive observed quote changes at 15, 30 and 60 minutes.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-826'],risks:[],unknowns:[]}]};
+ const uriSummary=rows.find(x=>x.id==='market-alert-summary-URI');
+ assert.ok(uriSummary);assert.equal(uriSummary.alertCount,1);assert.equal(uriSummary.latestAlert.id,'826');assert.equal(uriSummary.latestAlert.signal.entryPrice,1030.51);assert.equal(uriSummary.latestAlert.outcomes.length,3);assert.equal(uriSummary.latestAlert.outcomes[2].returnPercent,.180493);assert.equal(uriSummary.latestAlert.feedback,'useful');assert.equal(uriSummary.horizons.find(x=>x.horizonMinutes===60).positive,1);
+ assert.equal(rows.some(x=>x.id==='market-alert-summary-AAPL'),false);
+ const note={summary:'URI alert outcomes were positive at all three measured horizons.',stocks:[{symbol:'URI',assessment:'The saved alert had positive observed quote changes at 15, 30 and 60 minutes.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-summary-URI'],risks:[],unknowns:[]}]};
  assert.ok(validateResearchNote(note,rows,['URI']));
- assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-999']}]},rows,['URI']));
+ assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-summary-UNKNOWN']}]},rows,['URI']));
 });
 
 test('cross-ticker alert history is visible for pattern learning but cannot be cited as another stock prediction',()=>{
@@ -198,18 +197,18 @@ test('cross-ticker alert history is visible for pattern learning but cannot be c
   {id:826,symbol:'URI',createdAt:'2026-12-15T16:36:00Z',metrics:{last_price:1030.51},outcomes:[{horizonMinutes:60,status:'observed',returnPercent:.180493}]},
   {id:829,symbol:'CLBT',createdAt:'2026-12-15T16:36:00Z',metrics:{last_price:17.25},outcomes:[{horizonMinutes:60,status:'observed',returnPercent:-.4}]}
  ]},null,now);
- assert.equal(rows.filter(x=>x.type==='market_alert_outcome').length,2);
- const note={summary:'URI alert was positive.',stocks:[{symbol:'URI',assessment:'URI had a positive measured one-hour outcome.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-826'],risks:[],unknowns:[]}]};
+ assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,2);
+ const note={summary:'URI alert was positive.',stocks:[{symbol:'URI',assessment:'URI had a positive measured one-hour outcome.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-summary-URI'],risks:[],unknowns:[]}]};
  assert.ok(validateResearchNote(note,rows,['URI']));
- assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-829']}]},rows,['URI']),/Cross-symbol alert evidence/);
+ assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-summary-CLBT']}]},rows,['URI']),/Cross-symbol alert evidence/);
 });
 
 test('all retained alert pages compact into complete per-symbol outcome summaries',()=>{
  const now=Date.parse('2026-12-15T18:00:00Z');
  const alertLearning=Array.from({length:218},(_,i)=>({id:1000+i,symbol:'T'+(i%20),createdAt:new Date(now-i*60000).toISOString(),metrics:{gain_percent:.2,max_pullback_percent:.1,up_fraction:.7,last_price:10+i/100},outcomes:[15,30,60].map(horizonMinutes=>({horizonMinutes,status:'observed',returnPercent:i%2?.1:-.1}))}));
  const rows=marketAlertEvidence({alertLearning},null,now);
- assert.equal(rows.filter(x=>x.type==='market_alert_outcome').length,8);
- assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,8);
+ assert.equal(rows.filter(x=>x.type==='market_alert_outcome').length,0);
+ assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,6);
  assert.equal(rows.find(x=>x.id==='market-alert-summary-T0').alertCount,11);
- assert.ok(JSON.stringify(rows).length<16000);
+ assert.ok(JSON.stringify(rows).length<8000);
 });
