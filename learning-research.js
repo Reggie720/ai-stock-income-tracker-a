@@ -11,6 +11,7 @@ export function safeSourceUrl(value){try{const u=new URL(value);return u.protoco
 
 const OPPORTUNITY_HORIZONS=[1,5,20];
 const normalizeName=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const normalizeLegalName=value=>normalizeName(value).replace(/\\b(incorporated|inc|corporation|corp|company|co|limited|ltd|llc|plc)\\b/g,'').replace(/\\s+/g,' ').trim();
 function opportunityCategory(item){
  const text=normalizeName([item.theme,item.headline,item.description,item.itemName,item.recipient,item.agency].filter(Boolean).join(' '));
  if(item.type==='government_auction_signal')return 'government_auction';
@@ -23,7 +24,7 @@ function opportunityLinks(item,category){
  const direct=[];
  for(const company of COMPANIES){
   const name=normalizeName(company.name),brands=(company.brands||[]).map(normalizeName).filter(x=>x.length>=4);
-  const recipientMatch=!!recipient&&(recipient===name||brands.includes(recipient));
+  const recipientLegal=normalizeLegalName(item.recipient),recipientMatch=!!recipientLegal&&(recipientLegal===normalizeLegalName(company.name)||brands.some(x=>recipientLegal===normalizeLegalName(x)));
   const mentionMatch=[name,...brands].filter(x=>x.length>=4).some(term=>(' '+haystack+' ').includes(' '+term+' '));
   if(recipientMatch||mentionMatch)direct.push({symbol:company.symbol,linkType:recipientMatch?'direct_recipient':'direct_mention'});
  }
@@ -38,7 +39,7 @@ export function buildOpportunitySignals(evidence=[],now=Date.now()){
  const rows=[];
  for(const item of (Array.isArray(evidence)?evidence:[])){
   if(!['government_award_signal','government_auction_signal','market_news_article'].includes(item?.type))continue;
-  const sourceAt=item.asOf||item.obligationDate||item.startDate;
+  const sourceAt=item.type==='government_award_signal'?(item.obligationDate||item.asOf||item.startDate):item.type==='government_auction_signal'?(item.startDate||item.asOf):item.asOf;
   const at=Date.parse(sourceAt);
   if(!Number.isFinite(at)||at>now||now-at>90*86400000)continue;
   const category=opportunityCategory(item),links=opportunityLinks(item,category);
@@ -60,9 +61,11 @@ export function summarizeOpportunityLearning(events=[]){
  }
  return [...groups.values()].map(g=>({category:g.category,symbol:g.symbol,linkType:g.linkType,eventCount:g.events,horizons:Object.fromEntries(OPPORTUNITY_HORIZONS.map(h=>{const a=g.horizons[h+'d'];return [h+'d',{observed:a.length,positive:a.filter(x=>x>0).length,positiveFraction:a.length?a.filter(x=>x>0).length/a.length:null,averageReturnPct:a.length?a.reduce((s,x)=>s+x,0)/a.length:null}];}))})).sort((a,b)=>b.eventCount-a.eventCount).slice(0,18);
 }
-async function collectOpportunityOutcomeUpdates(events,provider,now){
+export async function collectOpportunityOutcomeUpdates(events,provider,now){
  const pending=(Array.isArray(events)?events:[]).filter(event=>(event.links||[]).some(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))));
- const symbols=[...new Set(pending.flatMap(event=>(event.links||[]).filter(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))).map(link=>link.symbol)))].slice(0,10);
+ const allSymbols=[...new Set(pending.flatMap(event=>(event.links||[]).filter(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))).map(link=>link.symbol)))];
+ const start=allSymbols.length?Math.floor(now/(3*60*60*1000))*10%allSymbols.length:0;
+ const symbols=allSymbols.length>10?[...allSymbols.slice(start,start+10),...allSymbols.slice(0,Math.max(0,start+10-allSymbols.length))]:allSymbols;
  const quotes=new Map(),status=[];
  for(const symbol of symbols){
   const dates=pending.filter(event=>(event.links||[]).some(link=>link.symbol===symbol)).map(event=>Date.parse(event.sourceAt)).filter(Number.isFinite);
@@ -74,7 +77,7 @@ async function collectOpportunityOutcomeUpdates(events,provider,now){
  for(const event of pending)for(const link of (event.links||[])){
   const candle=quotes.get(link.symbol);if(!candle)continue;
   const days=candle.t.map((t,i)=>({at:Number(t)*1000,price:Number(candle.c[i])})).filter(x=>Number.isFinite(x.at)&&Number.isFinite(x.price)&&x.price>0).sort((a,b)=>a.at-b.at);
-  const baselineIndex=days.findIndex(x=>x.at>=Date.parse(event.sourceAt));if(baselineIndex<0)continue;
+  const eventDay=String(event.sourceAt).slice(0,10),baselineIndex=days.findIndex(x=>new Date(x.at).toISOString().slice(0,10)>=eventDay);if(baselineIndex<0)continue;
   const baseline=days[baselineIndex],outcomes={};
   for(const h of OPPORTUNITY_HORIZONS){if(link.outcomes?.[h+'d']?.status==='observed')continue;const target=days[baselineIndex+h];if(!target)continue;outcomes[h+'d']={status:'observed',sessionDate:new Date(target.at).toISOString().slice(0,10),price:target.price,returnPct:100*(target.price/baseline.price-1)};}
   if(Object.keys(outcomes).length||!link.baseline)updates.push({eventId:event.id,symbol:link.symbol,baseline:{sessionDate:new Date(baseline.at).toISOString().slice(0,10),price:baseline.price},outcomes});
