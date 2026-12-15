@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {PLAN,session,units} from './trading-engine.js';
 import {COMPANIES,RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
 import {buildMarketTimingBoard,advanceTimingLearning} from './market-timing.js';
@@ -7,6 +8,29 @@ export const SYMBOLS=['SGOV','JEPI','DIVO','O','SUNB','WMT','ACI','KR','QSR'];
 const MINUTE=60000,DAY=86400000;
 const clone=x=>structuredClone(x);
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
+
+const STORED_EVIDENCE_LIMIT=6000;
+const STORED_EVIDENCE_PRIORITY={learning_memory:0,price:1,opportunity_event_link:2,opportunity_outcome_summary:3,opportunity_outcome_example:4,market_alert_learning_summary:5,market_alert_symbol_summary:6,prior_research_sheet:7,historical_research_archive_summary:8,company_profile:9,news_headline:10};
+const STORED_EVIDENCE_CAPS={learning_memory:1,price:24,opportunity_event_link:12,opportunity_outcome_summary:18,opportunity_outcome_example:6,market_alert_learning_summary:1,market_alert_symbol_summary:6,prior_research_sheet:12,historical_research_archive_summary:8,company_profile:12,news_headline:12};
+export function compactStoredReport(report){
+ if(!report||!Array.isArray(report.evidence)||report.evidenceArchive?.encoding==='gzip-base64')return report;
+ const raw=report.evidence,serialized=JSON.stringify(raw),archive=gzipSync(Buffer.from(serialized)).toString('base64');
+ const counts={},kept=[];
+ for(const item of raw){
+  const type=item?.type,cap=STORED_EVIDENCE_CAPS[type];
+  if(!Number.isFinite(cap)||!type)continue;
+  counts[type]=(counts[type]||0)+1;if(counts[type]<=cap)kept.push(item);
+ }
+ kept.sort((a,b)=>(STORED_EVIDENCE_PRIORITY[a.type]??99)-(STORED_EVIDENCE_PRIORITY[b.type]??99));
+ const dropOrder=['historical_research_archive_summary','prior_research_sheet','company_profile','news_headline','market_alert_symbol_summary','market_alert_learning_summary','opportunity_outcome_example'];
+ while(JSON.stringify(kept).length>STORED_EVIDENCE_LIMIT){
+  let index=-1;for(const type of dropOrder){index=kept.findLastIndex(item=>item.type===type);if(index>=0)break;}
+  if(index<0)break;kept.splice(index,1);
+ }
+ const next={...report,evidence:kept,evidenceCompacted:true,evidenceOriginalItems:raw.length,evidenceOriginalBytes:Buffer.byteLength(serialized),evidenceArchive:{encoding:'gzip-base64',originalItems:raw.length,originalBytes:Buffer.byteLength(serialized),compressedBytes:Buffer.byteLength(archive),data:archive}};
+ delete next.opportunitySignals;delete next.opportunityOutcomeUpdates;
+ return next;
+}
 export function emptyLab(){return {schema:1,lastTick:null,lastReview:null,observations:[],models:[],reviews:[],activeVersion:null,reports:[],researchAttempts:[],lifetime:{observed:0,scored:0,unavailable:0},stockMemory:{},lastQuotes:{},status:'Collecting prospective evidence',lease:null,tradeResults:null,timingObservations:[],timingStats:null,marketTiming:null,opportunityLearning:[],opportunityLastChecked:{}};}
 export function validateLab(s){if(!s||s.schema!==1||!Array.isArray(s.observations)||s.observations.length>2100||!Array.isArray(s.models)||!Array.isArray(s.reports)||!s.lifetime||!s.stockMemory)throw Error('Invalid learning memory');if(!Array.isArray(s.timingObservations))s.timingObservations=[];if(!Array.isArray(s.opportunityLearning))s.opportunityLearning=[];if(!s.opportunityLastChecked||typeof s.opportunityLastChecked!=='object')s.opportunityLastChecked={};return s;}
 function fresh(t,now,age){const n=Date.parse(t);return Number.isFinite(n)&&n<=now&&now-n<=age;}
@@ -138,6 +162,15 @@ export function labView(s,feed,now,legacy=null,positions={}){
 export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,id=randomUUID}){
  return {
   async export(){const row=await store.read();const {lease,...data}=row.data;return {exportedAt:new Date(now()).toISOString(),format:'stock-tracker-learning-v1',data};},
+  async compact(){
+   const row=await store.read(),before=Buffer.byteLength(JSON.stringify(row.data)),next=clone(row.data);
+   next.reports=next.reports.map(compactStoredReport);
+   const after=Buffer.byteLength(JSON.stringify(next)),archived=next.reports.filter(r=>r.evidenceArchive?.encoding==='gzip-base64').length;
+   if(after>=before)return {compacted:false,beforeBytes:before,afterBytes:after,reports:next.reports.length,archivedReports:archived};
+   if(!await store.cas(row.version,next))throw Error('Learning compaction was not committed');
+   return {compacted:true,beforeBytes:before,afterBytes:after,reports:next.reports.length,archivedReports:archived};
+  },
+
   async repairIntegrity(){if(typeof store.repairIntegrity!=='function')throw Error('Learning integrity recovery is unavailable');return store.repairIntegrity();},
   async read(){const row=await store.read();let f=null,t=null;try{f=await feed();}catch{}try{t=await tradeStatus();}catch{}return labView(row.data,f,now(),f?.learning||null,t?.positions||{});},
   async ranking(f){try{const row=await store.read();return learnedRanking(row.data,f,now());}catch{return [];}},
@@ -173,7 +206,7 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
     }
     next.opportunityLearning=next.opportunityLearning.slice(-600);
     next.reports=next.reports.filter(r=>r.day!==day||r.batchKey!==batchKey);
-    next.reports.push({...report,batchKey,symbols:batch});
+    next.reports.push(compactStoredReport({...report,batchKey,symbols:batch}));
     next.reports=next.reports.slice(-180);
    }catch{next.reports=next.reports.filter(r=>r.day!==day||r.batchKey!==batchKey);next.reports.push({day,batchKey,symbols:batch,at:new Date(time).toISOString(),aiStatus:'unavailable',message:'Research provider unavailable; no facts or forecast fabricated.'});}
    }
