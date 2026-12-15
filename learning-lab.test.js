@@ -141,7 +141,7 @@ test('learning store verifies the original signature before adding defaults to o
 });
 
 test('timing evidence gates require enough scored samples and sessions but never unlock live orders alone',()=>{
- const observations=[];for(const frame of ['fast','weekly','monthly','exit']){const count=frame==='fast'?100:50,sessions=frame==='fast'?20:frame==='weekly'?30:frame==='monthly'?60:20,horizon=frame==='fast'?'60m':frame==='weekly'?'5d':frame==='monthly'?'20d':'1d';for(let i=0;i<count;i++)observations.push({timeframe:frame,day:frame+'-'+(i%sessions),outcomes:{[horizon]:{}}});}
+ const observations=[];for(const frame of ['fast','weekly','monthly','exit']){const count=frame==='fast'?100:frame==='monthly'?60:50,sessions=frame==='fast'?20:frame==='weekly'?30:frame==='monthly'?60:20,horizon=frame==='fast'?'60m':frame==='weekly'?'5d':frame==='monthly'?'20d':'1d';for(let i=0;i<count;i++)observations.push({timeframe:frame,day:frame+'-'+(i%sessions),outcomes:{[horizon]:{}}});}
  const stats={fast:{horizons:{'60m':{winRate:.6,averageReturnPct:.4}}},weekly:{horizons:{'5d':{winRate:.6,averageReturnPct:1}}},monthly:{horizons:{'20d':{winRate:.58,averageReturnPct:2}}},exit:{horizons:{'1d':{winRate:.6,averageReturnPct:-.5}}}};
  const ready=timingReadiness(observations,stats);for(const frame of ['fast','weekly','monthly','exit']){assert.equal(ready[frame].evidenceReady,true);assert.equal(ready[frame].liveEligible,false);}
  const insufficient=timingReadiness(observations.slice(0,10),stats);assert.equal(insufficient.fast.evidenceReady,false);
