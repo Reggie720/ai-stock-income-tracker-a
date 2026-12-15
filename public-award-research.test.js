@@ -10,7 +10,7 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   };
   const now = Date.parse('2026-12-15T12:00:00Z');
   const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now });
-  assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, PUBLIC_AWARD_THEMES.length);
+  assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, PUBLIC_AWARD_THEMES.length * 3);
   assert.equal(calls.filter(call => call.url.includes('gdeltproject.org')).length, 6);
   assert.equal(report.selectedNewsThemes, 6);
   assert.equal(report.newsSourceStatus.length, 6);
@@ -20,7 +20,7 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   assert.equal(report.period.endDate, '2026-12-15');
   assert.equal(report.period.startDate, '2025-12-15');
   assert.ok(calls.every(call => call.url.includes('api.usaspending.gov') || call.url.includes('gdeltproject.org')));
-  assert.ok(calls.filter(call => call.url.includes('api.usaspending.gov')).every(call => call.body.filters.award_type_codes.includes('A') && call.body.filters.award_type_codes.includes('02') && call.body.filters.award_type_codes.includes('05')));
+  const awardCalls=calls.filter(call => call.url.includes('api.usaspending.gov'));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('A')&&call.body.fields.includes('NAICS')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('02')&&call.body.fields.includes('Award Type')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('07')&&call.body.fields.includes('Loan Value')));
 });
 
 test('public award collector deduplicates awards and sanitizes source data', async () => {
