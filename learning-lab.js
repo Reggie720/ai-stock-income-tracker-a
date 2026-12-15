@@ -202,6 +202,7 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
      const event=next.opportunityLearning.find(x=>x.id===update.eventId),link=event?.links?.find(x=>x.symbol===update.symbol);
      if(!link)continue;
      if(update.baseline&&!link.baseline)link.baseline=update.baseline;
+     if(update.priceSource)link.priceSource=update.priceSource;
      link.outcomes={...(link.outcomes||{}),...(update.outcomes||{})};
     }
     next.opportunityLearning=next.opportunityLearning.slice(-600);
