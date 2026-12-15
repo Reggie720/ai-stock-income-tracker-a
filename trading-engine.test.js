@@ -26,6 +26,15 @@ test('manual mode requires a separate exact approval for every order',async()=>{
  assert.equal(r.calls.length,1);assert.equal(r.calls[0].clientOrderId,proposal.clientOrderId);
  assert.equal(r.db.peek().data.pending.phase,'submitted');
 });
+test('owner pause clears an unsubmitted proposal without placing an order',async()=>{
+ const r=rig({requireApproval:true});await r.engine.start(approval);
+ assert.equal(await r.engine.tick(),'reserved');assert.equal(r.calls.length,0);
+ assert.equal(r.db.peek().data.pending.phase,'reserved');
+ await r.engine.pause();
+ assert.equal(r.db.peek().data.mode,'paused');assert.equal(r.db.peek().data.pending,null);
+ assert.equal(r.calls.length,0);assert.equal(await r.engine.tick(),'off');
+ await assert.rejects(r.engine.approvePendingOrder(client));
+});
 test('two workers cannot submit the same reservation twice',async()=>{
  const r=rig();await r.engine.start(approval);await r.engine.tick();await Promise.all([r.engine.tick(),r.engine.tick()]);assert.equal(r.calls.length,1);
 });
