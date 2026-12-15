@@ -133,6 +133,21 @@ test('research collector compresses the full saved sheet archive without changin
  const item=report.evidence.find(x=>x.id==='O-archive');assert.equal(item.sheetCount,82);assert.equal(item.recentHistory.length,3);assert.equal(item.biasCounts.bullish,41);assert.equal(item.biasCounts.not_enough_evidence,41);assert.equal(archive[0].history.length,82);assert.equal(report.aiStatus,'unavailable');assert.equal(report.aiError,'AI provider key unavailable');assert.equal(calls.filter(url=>url.includes('finnhub.io')).length,2);assert.equal(calls.filter(url=>url.includes('api.usaspending.gov')).length,18);assert.equal(calls.filter(url=>url.includes('gdeltproject.org')).length,6);
 });
 
+test('AI research validates only the active rotation batch, not the full watch universe',async()=>{
+ const symbols=Array.from({length:30},(_,i)=>'T'+i),now=time,slot=Math.floor(now/(3*60*60*1000)),start=(slot%2)*24,expected=symbols.slice(start,start+24);let allowed=[];
+ const collector=createResearchCollector({env:{FINNHUB_API_KEY:'test-only',GROQ_API_KEY:'test-only'},marketNewsDelayMs:0,request:async(url,options={})=>{
+  const u=String(url);
+  if(u.includes('api.usaspending.gov'))return {ok:true,json:async()=>({results:[]})};
+  if(u.includes('gdeltproject.org'))return {ok:true,json:async()=>({articles:[]})};
+  if(u.includes('stock/profile2')){const symbol=new URL(u).searchParams.get('symbol');return {ok:true,json:async()=>({ticker:symbol,name:'Company '+symbol,finnhubIndustry:'Industrials',weburl:'https://example.com'})};}
+  if(u.includes('company-news'))return {ok:true,json:async()=>[]};
+  if(u.includes('api.groq.com')){const body=JSON.parse(options.body),payload=JSON.parse(body.messages[1].content);allowed=payload.allowedSymbols;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({summary:'Research covers the currently active rotation batch.',stocks:allowed.map(symbol=>({symbol,assessment:'Insufficient sourced evidence for a directional call.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:[symbol+'-profile'],risks:[],unknowns:['Current price evidence was not supplied.']}))})},finish_reason:'stop'}]})};}
+  throw new Error('Unexpected test URL');
+ }});
+ const report=await collector({feed:{stocks:[]},memory:{historicalSheetArchive:[],reports:[],stockMemory:{},prospectiveForecasts:0,completedForecasts:0,trainingWindow:{},activeVersion:null,tradeResults:null},day:'2026-11-24',now,symbols});
+ assert.deepEqual(allowed,expected);assert.equal(report.aiStatus,'ready');assert.equal(report.interpretation.stocks.length,expected.length);assert.equal(report.researchCoverage.symbolCount,30);
+});
+
 test('learning store verifies the original signature before adding defaults to older memory rows',async()=>{
  const secret='test-learning-ledger-secret-at-least-32-bytes';const data=emptyLab();delete data.timingObservations;delete data.timingStats;delete data.marketTiming;
  const version=1,integrity=createHmac('sha256',secret).update('learning-lab\n'+version+'\n'+canonical(data)).digest('hex');
