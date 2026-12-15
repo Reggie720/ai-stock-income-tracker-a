@@ -34,7 +34,7 @@ function intraday(stock,now){
 }
 function evaluate(symbol,stock,dailyHistory,now){
  const daily=cleanDaily(dailyHistory,symbol,stock,now),prices=daily.map(x=>x.price),current=finite(stock?.quote)&&stock.quote>0&&Number.isFinite(Date.parse(stock.quoteAt))&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE?stock.quote:prices.at(-1)??null;
- const ready=!!current&&daily.length>0,fast=intraday(stock,now),rsi14=rsi(prices),ema5=ema(prices,5),ema10=ema(prices,10),ema20=ema(prices,20);
+ const ready=!!current&&daily.length>0,fast=intraday(stock,now),rsi7=rsi(prices,7),rsi14=rsi(prices,14),ema5=ema(prices,5),ema10=ema(prices,10),ema20=ema(prices,20);
  const high5=prices.length>=5?Math.max(...prices.slice(-5)):null,high20=prices.length>=20?Math.max(...prices.slice(-20)):null;
  const weeklyDrawdown=high5&&current?pct(current,high5):null,monthlyDrawdown=high20&&current?pct(current,high20):null;
  const oneDay=prices.length>=2?pct(current,prices.at(-2)):null, fiveDay=prices.length>=6?pct(current,prices.at(-6)):null, twentyDay=prices.length>=21?pct(current,prices.at(-21)):null;
@@ -42,12 +42,12 @@ function evaluate(symbol,stock,dailyHistory,now){
  const reasons={fast:[],weekly:[],monthly:[]};
  const fastReady=fast.ready&&fast.returnPct!==null&&fast.returnPct<=-.2&&fast.drawdownPct<=-.25&&fast.reboundPct>=.15&&fast.lastThreeRising;
  if(!fast.ready)reasons.fast.push(fast.reason);else if(!fastReady)reasons.fast.push('No confirmed intraday dip-and-rebound pattern');
- const weeklyReady=daily.length>=8&&weeklyDrawdown!==null&&weeklyDrawdown<=-1&&oneDay!==null&&oneDay>0&&dailyReversal&&rsi14!==null&&rsi14<=60;
+ const weeklyReady=daily.length>=8&&weeklyDrawdown!==null&&weeklyDrawdown<=-1&&oneDay!==null&&oneDay>0&&dailyReversal&&rsi7!==null&&rsi7<=60;
  if(daily.length<8)reasons.weekly.push('Need at least 8 daily sessions');else if(!weeklyReady)reasons.weekly.push('No confirmed weekly dip and daily reversal');
  const monthlyReady=daily.length>=21&&monthlyDrawdown!==null&&monthlyDrawdown<=-2&&oneDay!==null&&oneDay>0&&dailyReversal&&rsi14!==null&&rsi14<=55;
  if(daily.length<21)reasons.monthly.push('Need at least 21 daily sessions');else if(!monthlyReady)reasons.monthly.push('No confirmed monthly pullback and reversal');
  const trend=ema5!==null&&ema20!==null?(ema5>ema20?'up':ema5<ema20?'down':'flat'):'insufficient_history';
- return {symbol,asOf:stock?.quoteAt|| (daily.at(-1)?new Date(daily.at(-1).at).toISOString():null),price:current,dailySessions:daily.length,indicators:{oneDayReturnPct:oneDay,fiveDayReturnPct:fiveDay,twentyDayReturnPct:twentyDay,weeklyDrawdownPct:weeklyDrawdown,monthlyDrawdownPct:monthlyDrawdown,rsi14,ema5,ema10,ema20,trend},fast:{status:fastReady?'WATCH_BUY':'WAIT',horizon:'intraday',samples:fast.samples,spanMinutes:fast.spanMinutes??null,returnPct:fast.returnPct??null,drawdownPct:fast.drawdownPct??null,reboundPct:fast.reboundPct??null,reasons:reasons.fast},weekly:{status:weeklyReady?'WATCH_BUY':'WAIT',horizon:'weekly',reasons:reasons.weekly},monthly:{status:monthlyReady?'WATCH_BUY':'WAIT',horizon:'monthly',reasons:reasons.monthly},dataQuality:{dailyHistoryReady:daily.length>=21,intradayReady:fast.ready,quoteFresh:!!stock?.quoteAt&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE},label:'Research watch only. Not an order instruction; no trade is placed.'};
+ return {symbol,asOf:stock?.quoteAt|| (daily.at(-1)?new Date(daily.at(-1).at).toISOString():null),price:current,dailySessions:daily.length,indicators:{oneDayReturnPct:oneDay,fiveDayReturnPct:fiveDay,twentyDayReturnPct:twentyDay,rsi7,rsi14,weeklyDrawdownPct:weeklyDrawdown,monthlyDrawdownPct:monthlyDrawdown,rsi14,ema5,ema10,ema20,trend},fast:{status:fastReady?'WATCH_BUY':'WAIT',horizon:'intraday',samples:fast.samples,spanMinutes:fast.spanMinutes??null,returnPct:fast.returnPct??null,drawdownPct:fast.drawdownPct??null,reboundPct:fast.reboundPct??null,reasons:reasons.fast},weekly:{status:weeklyReady?'WATCH_BUY':'WAIT',horizon:'weekly',reasons:reasons.weekly},monthly:{status:monthlyReady?'WATCH_BUY':'WAIT',horizon:'monthly',reasons:reasons.monthly},dataQuality:{dailyHistoryReady:daily.length>=21,intradayReady:fast.ready,quoteFresh:!!stock?.quoteAt&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE},label:'Research watch only. Not an order instruction; no trade is placed.'};
 }
 export function buildMarketTimingBoard({dailyHistory=[],stocks=[],now=Date.now()}={}){
  const board=(Array.isArray(stocks)?stocks:[]).map(stock=>evaluate(stock.symbol,stock,dailyHistory,now));
