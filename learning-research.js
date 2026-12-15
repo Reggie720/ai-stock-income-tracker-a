@@ -66,7 +66,7 @@ export async function collectOpportunityOutcomeUpdates(events,provider,now,lastC
  const allSymbols=[...new Set(pending.flatMap(event=>(event.links||[]).filter(link=>OPPORTUNITY_HORIZONS.some(h=>!['observed','missing_data'].includes(link.outcomes?.[h+'d']?.status))).map(link=>link.symbol)))].filter(symbol=>{
   const last=lastChecked?.[symbol],at=Date.parse(typeof last==='string'?last:last?.at);
   if(!Number.isFinite(at)||typeof last==='string')return true;
-  const interval=last?.status==='unavailable'?10*60*1000:3*60*60*1000;
+  const interval=last?.status==='unavailable'?5*60*1000:3*60*60*1000;
   return now-at>=interval;
  });
  const symbols=allSymbols.slice(0,10);
