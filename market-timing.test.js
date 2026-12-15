@@ -46,3 +46,10 @@ test('future-dated price rows are never used to score an observation',()=>{
  const prior={timingObservations:[{id:'2026-12-14:JEPI:weekly',symbol:'JEPI',timeframe:'weekly',day:'2026-12-14',entryPrice:50,status:'observing',outcomes:{}}]};
  const result=advanceTimingLearning(prior,f,futureNow);assert.equal(result.observations[0].outcomes['1d'],undefined);
 });
+
+test('open bot positions get a profitable exit watch or a separate risk review, never an order',()=>{
+ const gain=buildMarketTimingBoard({dailyHistory:days('JEPI',25,50),stocks:[stock('JEPI',60)],positions:{'JEPI-USD':{quantity:'0.02',costCents:'100'}},now});
+ assert.equal(gain.stocks[0].exit.status,'WATCH_SELL');assert.ok(gain.stocks[0].exit.returnPct>0);
+ const loss=buildMarketTimingBoard({dailyHistory:days('JEPI',25,50),stocks:[stock('JEPI',40)],positions:{'JEPI-USD':{quantity:'0.02',costCents:'100'}},now});
+ assert.equal(loss.stocks[0].exit.status,'RISK_REVIEW');assert.equal(loss.counts.sell,0);
+});
