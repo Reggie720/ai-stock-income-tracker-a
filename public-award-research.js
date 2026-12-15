@@ -364,7 +364,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       newsSourceStatus,
       selectedNewsThemes: selectedNewsThemes.length,
       evidence: [...awardEvidence, ...newsEvidence, ...samEvidence, ...auctionEvidence],
-      requestedThemes: PUBLIC_AWARD_THEMES.length,
+      requestedThemes: selectedAwardThemes.length,
       successfulThemes: new Set(sourceStatus.filter(x => x.status === 'available').map(x => x.theme)).size,
       requestedQueries: selectedAwardThemes.length * AWARD_FAMILIES.length,
       themeRotation: { totalThemes: PUBLIC_AWARD_THEMES.length, scannedThemes: selectedAwardThemes.length, targetedThemes: targetedAwardThemes.length, rotationHours: 3, estimatedFullCoverageHours: Math.ceil(generalAwardThemes.length / 5) * 3 },
