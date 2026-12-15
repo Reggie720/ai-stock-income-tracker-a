@@ -135,7 +135,7 @@ test('research collector receives the complete saved sheet archive for each cove
 
 test('learning store verifies the original signature before adding defaults to older memory rows',async()=>{
  const secret='test-learning-ledger-secret-at-least-32-bytes';const data=emptyLab();delete data.timingObservations;delete data.timingStats;delete data.marketTiming;
- const version=1,integrity=createHmac('sha256',secret).update('learning-lab\\n'+version+'\\n'+canonical(data)).digest('hex');
+ const version=1,integrity=createHmac('sha256',secret).update('learning-lab\n'+version+'\\n'+canonical(data)).digest('hex');
  const store=createLearningStore(()=>({url:'https://example.supabase.co/rest/v1/stock_tracker_state',key:'test'}),{key:()=>secret,request:async()=>({ok:true,json:async()=>[{version,data:{...data,integrity}}]})});
  const row=await store.read();assert.deepEqual(row.data.timingObservations,[]);assert.equal(row.version,1);
 });
