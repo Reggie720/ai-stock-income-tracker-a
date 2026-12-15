@@ -51,7 +51,7 @@ const FIELDS = [
   'Place of Performance State Code', 'Place of Performance Zip5', 'Recipient UEI'
 ];
 const clean = (value, max = 260) => typeof value === 'string'
-  ? value.replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+  ? value.replace(/[\u0000-\u001f]/g, ' ').replace(/\\u000[0-9a-f]/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
   : null;
 const safeArticleUrl = value => { try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password ? u.href : null; } catch { return null; } };
 const gdeltDate = value => { const m = typeof value === 'string' && value.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/); return m ? new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6])).toISOString() : null; };
