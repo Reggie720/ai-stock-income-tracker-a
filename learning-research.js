@@ -78,7 +78,8 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
   try{
    const r=await request('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.GROQ_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model,temperature:.2,stream:false,response_format:{type:'json_object'},max_completion_tokens:6144,messages,...(gpt?{reasoning_effort:'low',include_reasoning:false}:{})}),signal:AbortSignal.timeout(35000),redirect:'error'});
    if(!r.ok){report.aiError='AI provider HTTP '+r.status;return report;}const data=await r.json(),content=data.choices?.[0]?.message?.content;if(typeof content!=='string'){report.aiError='AI provider returned no final text';return report;}if(data.choices[0].finish_reason==='length'){report.aiError='AI response reached its output limit';return report;}
-   try{report.interpretation=validateResearchNote(JSON.parse(content),evidence,symbols);report.aiStatus='ready';}catch{report.aiError='AI response did not pass the research evidence checks';}
+   let parsed;try{parsed=JSON.parse(content);}catch{report.aiError='AI provider returned invalid JSON';return report;}
+   try{report.interpretation=validateResearchNote(parsed,evidence,symbols);report.aiStatus='ready';}catch(error){report.aiError='AI response rejected: '+(clean(error?.message,180)||'unknown validation failure');}
   }catch(error){report.aiError=error?.name==='TimeoutError'||error?.name==='AbortError'?'AI request timed out':'AI provider request failed';}
   return report;
  };
