@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
-import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults} from './learning-lab.js';
+import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive} from './learning-lab.js';
 import {createResearchCollector,validateResearchNote,safeSourceUrl} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
@@ -109,4 +109,13 @@ test('prior research sheets are returned as bounded, symbol-matched evidence',as
  const {priorResearchEvidence}=await import('./learning-research.js');
  const rows=priorResearchEvidence([{day:'2026-11-24',at:'2026-11-24T16:00:00Z',aiStatus:'ready',evidence:[{id:'O-quote',type:'price',price:50,asOf:'2026-11-24T15:00:00Z'}],interpretation:{stocks:[{symbol:'O',assessment:'Prior sourced view.',risks:['Risk'],unknowns:['Unknown']},{symbol:'WMT',assessment:'Walmart view.',risks:[],unknowns:[]}]}}],['O']);
  assert.equal(rows.length,1);assert.equal(rows[0].symbol,'O');assert.equal(rows[0].priorQuote.price,50);assert.equal(rows[0].previousAssessment,'Prior sourced view.');
+});
+
+test('historical archive includes all saved sheets and audit scores only explicit direction against later quotes',()=>{
+ const reports=[{day:'2026-11-23',at:'2026-11-23T21:00:00Z',interpretation:{stocks:[{symbol:'O',assessment:'Price likely to rise.',priceBias:'bullish',horizon:'1w'},{symbol:'JEPI',assessment:'Dividend profile is unclear.'}] }},{day:'2026-11-24',at:'2026-11-24T21:00:00Z',interpretation:{stocks:[{symbol:'O',assessment:'Price likely to fall.',priceBias:'bearish',horizon:'1d'}]}}];
+ const archive=historicalSheetArchive(reports);assert.equal(archive.find(x=>x.symbol==='O').sheets,2);
+ const daily=[{symbol:'O',session_date:'2026-11-23',quote_at:'2026-11-23T20:00:00Z',price:50},{symbol:'O',session_date:'2026-11-24',quote_at:'2026-11-24T20:00:00Z',price:51},{symbol:'O',session_date:'2026-11-25',quote_at:'2026-11-25T20:00:00Z',price:49},{symbol:'O',session_date:'2026-11-26',quote_at:'2026-11-26T20:00:00Z',price:48}];
+ const audit=historicalSheetAudit(reports,daily,Date.parse('2026-11-26T23:00:00Z'));
+ assert.equal(audit.sheetsInArchive,2);assert.equal(audit.directionalCalls,2);assert.equal(audit.scored['1d'].directionalCalls,2);assert.equal(audit.scored['1d'].accuracy,.5);
+ const future=historicalSheetAudit(reports,daily,Date.parse('2026-11-24T19:00:00Z'));assert.equal(future.scored['1d'].directionalCalls,0);
 });
