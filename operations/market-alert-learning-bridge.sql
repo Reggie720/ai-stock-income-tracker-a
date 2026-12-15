@@ -24,15 +24,20 @@ begin
    from tracker_monitor.alerts a
    where a.kind='trend' and a.status='accepted_by_push_service'
     and a.created_at>=p_time-interval '90 days'
-   order by a.created_at desc limit 60
+   order by a.created_at desc limit 300
   ) x),
   'alertLearningSummary',tracker_monitor.learning_status()
  );
  $patch$ || E'\n' || marker;
  definition := replace(definition,marker,replacement);
  execute definition;
+ else
+  if strpos(definition,'order by a.created_at desc limit 60')>0 then
+   definition:=replace(definition,'order by a.created_at desc limit 60','order by a.created_at desc limit 300');
+   execute definition;
+  end if;
  end if;
-end $$;
+end $;
 -- Refresh the existing monitor snapshot; this does not create alerts or submit orders.
 select tracker_monitor.refresh_monitor_feed(now());
 -- Verification: latest monitor snapshot must contain alert history and learning summary.
