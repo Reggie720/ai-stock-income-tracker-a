@@ -135,7 +135,7 @@ export function marketAlertEvidence(feed,symbols=null,now=Date.now()){
 }
 export function createResearchCollector({env=process.env,request=fetch,marketNewsDelayMs=1200}={}){
  const collectPublicAwards=createPublicAwardCollector({request,newsDelayMs:marketNewsDelayMs,env});
- async function provider(path,params){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Source unavailable');return r.json();}
+ async function provider(path,params){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('Source unavailable');return r.json();}
  return async function research({feed,memory,day,now,symbols=RESEARCH_SYMBOLS}){
   const slot=Math.floor(now/(3*60*60*1000)),batchSize=Math.min(24,Math.max(1,symbols.length)),batchCount=Math.max(1,Math.ceil(symbols.length/batchSize)),batchStart=(slot%batchCount)*batchSize;
   const activeSymbols=new Set(symbols.slice(batchStart,batchStart+batchSize));
