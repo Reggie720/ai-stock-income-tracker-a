@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
-import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness} from './learning-lab.js';
+import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness,compactStoredReport} from './learning-lab.js';
 import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence,buildOpportunitySignals,collectOpportunityOutcomeUpdates,summarizeOpportunityLearning} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
