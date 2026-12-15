@@ -12,7 +12,9 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now });
   assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, PUBLIC_AWARD_THEMES.length);
   assert.equal(calls.filter(call => call.url.includes('gdeltproject.org')).length, 6);
-  assert.equal(calls.filter(call => call.url.includes('api.gsa.gov/assets/gsaauctions')).length, 1);
+  assert.equal(calls.filter(call => call.url.includes('api.gsa.gov/assets/gsaauctions')).length, 0);
+  assert.equal(report.samSourceStatus.reason, 'missing_api_key');
+  assert.equal(report.auctionSourceStatus.reason, 'missing_api_key');
   assert.equal(report.selectedNewsThemes, 6);
   assert.equal(report.newsSourceStatus.length, 6);
   assert.equal(PUBLIC_NEWS_THEMES.length, 24);
@@ -42,7 +44,7 @@ test('GSA auction feed parses official results and LotInfo into research-only ev
       return { results: [] };
     }
   });
-  const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now: Date.parse('2026-12-15T12:00:00Z') });
+  const report = await createPublicAwardCollector({ request, newsDelayMs: 0, env: { GSA_AUCTIONS_API_KEY: 'test-key' } })({ now: Date.parse('2026-12-15T12:00:00Z') });
   assert.equal(report.auctionCount, 1);
   const lot = report.evidence.find(x => x.type === 'government_auction_signal');
   assert.equal(lot.saleNo, '31QSCI27001');
@@ -54,6 +56,25 @@ test('GSA auction feed parses official results and LotInfo into research-only ev
   assert.equal(lot.agency, 'Department of Justice');
 });
 
+
+test('SAM.gov connects public-safety project notices and surplus-sale notices when its free key is configured', async () => {
+ const request=async(url)=>{
+  const u=new URL(String(url));
+  if(u.hostname==='api.sam.gov')return {ok:true,json:async()=>({totalRecords:1,opportunitiesData:[{
+   noticeId:u.searchParams.get('title')?.includes('police')?'SAM-POLICE':'SAM-SALE',
+   title:u.searchParams.get('title')?.includes('police')?'Police station dispatch modernization':'Government surplus property heavy equipment sale',
+   type:u.searchParams.get('title')?.includes('police')?'Solicitation':'Sale of Surplus Property',
+   postedDate:'2026-12-14 10:00:00',department:'Department of Justice',subTier:'Public Safety',
+   uiLink:'https://sam.gov/opp/example/view',placeOfPerformance:{state:{code:'AZ'}}
+  }]})};
+  if(String(url).includes('gdeltproject.org'))return {ok:true,json:async()=>({articles:[]})};
+  return {ok:true,json:async()=>({results:[]})};
+ };
+ const report=await createPublicAwardCollector({request,newsDelayMs:0,env:{SAM_GOV_API_KEY:'test-key'}})({now:Date.parse('2026-12-15T12:00:00Z')});
+ assert.equal(report.samSourceStatus.status,'available');assert.ok(report.samOpportunityCount>0);
+ assert.ok(report.evidence.some(x=>x.type==='sam_project_signal'&&x.noticeId==='SAM-POLICE'));
+ assert.ok(report.evidence.some(x=>x.type==='government_auction_signal'&&x.noticeId==='SAM-SALE'));
+});
 test('public award collector deduplicates awards and sanitizes source data', async () => {
   const request = async (_url, options) => {
     if (String(_url).includes('gdeltproject.org')) return { ok: true, json: async () => ({ articles: [] }) };
