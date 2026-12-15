@@ -47,7 +47,7 @@ const SOURCE = 'https://www.usaspending.gov/';
 const FIELDS = [
   'Award ID', 'Recipient Name', 'Awarding Agency', 'Awarding Sub Agency',
   'Award Amount', 'Total Outlays', 'Description', 'Base Obligation Date',
-  'Start Date', 'End Date', 'Last Modified Date', 'NAICS', 'PSC',
+  'Start Date', 'End Date', 'Last Modified Date',
   'Place of Performance State Code', 'Place of Performance Zip5', 'Recipient UEI'
 ];
 const clean = (value, max = 260) => typeof value === 'string'
@@ -77,7 +77,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
               filters: {
                 keywords: [theme],
                 time_period: [{ start_date: startDate, end_date: endDate }],
-                award_type_codes: ['A', 'B', 'C', 'D', '02', '03', '04', '05']
+                award_type_codes: ['A', 'B', 'C', 'D', 'IDV_A', 'IDV_B', 'IDV_B_A', 'IDV_B_B', 'IDV_B_C', 'IDV_C', 'IDV_D', 'IDV_E', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '-1']
               },
               fields: FIELDS,
               limit: 4,
@@ -163,7 +163,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         url.searchParams.set('timespan', '7d');
         url.searchParams.set('maxrecords', '3');
         url.searchParams.set('sort', 'DateDesc');
-        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(7000) });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const payload = await response.json();
         const articles = Array.isArray(payload?.articles) ? payload.articles : [];
