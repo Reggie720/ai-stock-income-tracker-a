@@ -55,7 +55,7 @@ test('open bot positions get a profitable exit watch or a separate risk review, 
 });
 
 test('fast paper signals are scored at 60 minutes only after a later intraday quote arrives',()=>{
- const created=now-60*60000;const prior={timingObservations:[{id:'2026-12-14:JEPI:fast',symbol:'JEPI',timeframe:'fast',day:'2026-12-14',createdAt:new Date(created).toISOString(),entryPrice:50,signal:'WATCH_BUY',status:'observing',outcomes:{}}]};
+ const created=now-70*60000;const prior={timingObservations:[{id:'2026-12-14:JEPI:fast',symbol:'JEPI',timeframe:'fast',day:'2026-12-14',createdAt:new Date(created).toISOString(),entryPrice:50,signal:'WATCH_BUY',status:'observing',outcomes:{}}]};
  const f={monitor:{enabled:false},stocks:[{...stock('JEPI',51),history:[{at:new Date(now-5*60000).toISOString(),price:51}]}],dailyHistory:[]};
  const result=advanceTimingLearning(prior,f,now);assert.equal(result.observations[0].outcomes['60m'].returnPct,2);assert.equal(result.stats.fast.horizons['60m'].winRate,1);
 });
