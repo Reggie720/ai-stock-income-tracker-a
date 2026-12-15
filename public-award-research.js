@@ -11,19 +11,19 @@ export const PUBLIC_AWARD_THEMES = [
   'rail transportation highways bridges',
   'healthcare hospitals medical equipment',
   'school education construction',
-  'correctional facilities detention operations',
+  'correctional facility',
   'construction housing building materials',
   'agriculture food processing supply',
   'wildfire disaster resilience emergency response',
   'cybersecurity government information technology',
   'ports airports logistics supply chain',
   'critical minerals copper steel industrial materials',
-  'police station sheriff office law enforcement facility construction',
-  'police vehicles patrol cars emergency fleet procurement',
-  'law enforcement public safety communications dispatch radio body camera',
-  'prison jail detention facility renovation security systems',
-  'courthouse municipal government building construction',
-  'government fleet heavy equipment vehicle maintenance procurement'
+  'police station',
+  'police vehicle',
+  'body camera',
+  'prison',
+  'jail',
+  'government fleet'
 ];
 
 export const PUBLIC_NEWS_THEMES = [
@@ -347,7 +347,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     }
 
     return {
-      schemaVersion: 7,
+      schemaVersion: 8,
       source: 'USAspending.gov',
       newsSource: 'GDELT DOC 2.0',
       auctionSource: 'GSA Auctions public listings API',
