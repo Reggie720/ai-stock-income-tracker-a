@@ -10,12 +10,10 @@ begin
  if strpos(definition,marker)=0 then
   raise exception 'Expected refresh_monitor_feed snapshot insert was not found; no change applied';
  end if;
- if strpos(definition,'''alertLearning''')>0 then
-  raise exception 'Alert learning bridge already exists; refusing duplicate patch';
- end if;
+ if strpos(definition,'''alertLearning''')=0 then
  replacement := $patch$
  snapshot=snapshot||jsonb_build_object(
-  'alertLearning',(select coalesce(jsonb_agg(x order by x.created_at desc),'[]'::jsonb) from (
+  'alertLearning',(select coalesce(jsonb_agg(x order by x."createdAt" desc),'[]'::jsonb) from (
    select a.id,a.symbol,a.session_date,a.created_at as "createdAt",a.rule_version,a.metrics,
     (select coalesce(jsonb_agg(jsonb_build_object(
       'horizonMinutes',o.horizon_minutes,'dueAt',o.due_at,'status',o.status,
@@ -33,7 +31,8 @@ begin
  $patch$ || E'\n' || marker;
  definition := replace(definition,marker,replacement);
  execute definition;
-end $$;
+ end if;
+end $;
 -- Refresh the existing monitor snapshot; this does not create alerts or submit orders.
 select tracker_monitor.refresh_monitor_feed(now());
 -- Verification: latest monitor snapshot must contain alert history and learning summary.
