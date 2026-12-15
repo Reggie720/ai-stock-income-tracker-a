@@ -1,16 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPublicAwardCollector, PUBLIC_AWARD_THEMES } from './public-award-research.js';
+import { createPublicAwardCollector, PUBLIC_AWARD_THEMES, PUBLIC_NEWS_THEMES } from './public-award-research.js';
 
 test('public award collector requests every nationwide theme for a rolling 365-day window', async () => {
   const calls = [];
   const request = async (url, options) => {
-    calls.push({ url, body: JSON.parse(options.body) });
-    return { ok: true, json: async () => ({ results: [] }) };
+    calls.push({ url, body: options.body ? JSON.parse(options.body) : null });
+    return { ok: true, json: async () => String(url).includes('gdeltproject.org') ? ({ articles: [] }) : ({ results: [] }) };
   };
   const now = Date.parse('2026-12-15T12:00:00Z');
-  const report = await createPublicAwardCollector({ request })({ now });
-  assert.equal(calls.length, PUBLIC_AWARD_THEMES.length);
+  const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now });
+  assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, PUBLIC_AWARD_THEMES.length);
+  assert.equal(calls.filter(call => call.url.includes('gdeltproject.org')).length, 6);
+  assert.equal(report.selectedNewsThemes, 6);
+  assert.equal(report.newsSourceStatus.length, 6);
+  assert.equal(PUBLIC_NEWS_THEMES.length, 18);
   assert.equal(report.requestedThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.successfulThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.period.endDate, '2026-12-15');
@@ -21,6 +25,7 @@ test('public award collector requests every nationwide theme for a rolling 365-d
 
 test('public award collector deduplicates awards and sanitizes source data', async () => {
   const request = async (_url, options) => {
+    if (String(_url).includes('gdeltproject.org')) return { ok: true, json: async () => ({ articles: [] }) };
     const keyword = JSON.parse(options.body).filters.keywords[0];
     return {
       ok: true,
@@ -38,7 +43,7 @@ test('public award collector deduplicates awards and sanitizes source data', asy
       })
     };
   };
-  const report = await createPublicAwardCollector({ request })({ now: Date.parse('2026-12-15T12:00:00Z') });
+  const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now: Date.parse('2026-12-15T12:00:00Z') });
   assert.equal(report.awardCount, 1);
   assert.equal(report.evidence[0].id, 'market-award-1');
   assert.equal(report.evidence[0].awardAmount, 1250000);
@@ -48,7 +53,7 @@ test('public award collector deduplicates awards and sanitizes source data', asy
 
 test('public award collector records unavailable themes without inventing awards', async () => {
   const request = async () => { throw new Error('network down'); };
-  const report = await createPublicAwardCollector({ request })({ now: Date.parse('2026-12-15T12:00:00Z') });
+  const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now: Date.parse('2026-12-15T12:00:00Z') });
   assert.equal(report.awardCount, 0);
   assert.equal(report.successfulThemes, 0);
   assert.equal(report.sourceStatus.length, PUBLIC_AWARD_THEMES.length);
