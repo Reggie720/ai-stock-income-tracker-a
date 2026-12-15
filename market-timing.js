@@ -58,7 +58,7 @@ export function advanceTimingLearning(input,feed,now){
  const rows=Array.isArray(feed?.dailyHistory)?feed.dailyHistory:[];
  for(const o of observations){
   if(o.status!=='observing')continue;
-  const future=rows.filter(x=>x.symbol===o.symbol&&String(x.session_date)>o.day&&finite(x.price)&&x.price>0).sort((a,b)=>String(a.session_date).localeCompare(String(b.session_date)));
+  const future=rows.filter(x=>x.symbol===o.symbol&&String(x.session_date)>o.day&&finite(x.price)&&x.price>0&&Number.isFinite(Date.parse(x.quote_at))&&Date.parse(x.quote_at)<=now).sort((a,b)=>String(a.session_date).localeCompare(String(b.session_date)));
   for(const horizon of [1,5,20]){
    const key=String(horizon)+'d';if(o.outcomes[key]||future.length<horizon)continue;
    const x=future[horizon-1],change=pct(x.price,o.entryPrice);
