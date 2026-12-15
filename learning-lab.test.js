@@ -3,7 +3,7 @@ import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
 import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness} from './learning-lab.js';
-import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence} from './learning-research.js';
+import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence,buildOpportunitySignals,collectOpportunityOutcomeUpdates,summarizeOpportunityLearning} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
 function stock(symbol='O',end=time,base=50){const history=Array.from({length:13},(_,i)=>({at:new Date(end-(12-i)*5*60000).toISOString(),price:base+i*.01}));return {symbol,quote:history.at(-1).price,quoteAt:history.at(-1).at,history,pattern:{qualifies:true}};}
@@ -172,6 +172,45 @@ test('timing evidence gates require enough scored samples and sessions but never
  const insufficient=timingReadiness(observations.slice(0,10),stats);assert.equal(insufficient.fast.evidenceReady,false);
 });
 
+
+test('government awards, prison and police projects, and auctions create direct or clearly labeled proxy price studies',()=>{
+ const now=Date.parse('2026-12-15T18:00:00Z');
+ const rows=buildOpportunitySignals([
+  {id:'market-award-1',type:'government_award_signal',awardId:'AWARD-1',recipient:'CoreCivic, Inc.',description:'Correctional facility operations',obligationDate:'2026-12-10',agency:'Bureau of Prisons',url:'https://www.usaspending.gov/'},
+  {id:'market-award-2',type:'government_award_signal',awardId:'AWARD-2',recipient:'Desert Build LLC',theme:'police station sheriff office law enforcement facility construction',description:'New public safety dispatch center',obligationDate:'2026-12-11',url:'https://www.usaspending.gov/'},
+  {id:'market-auction-1',type:'government_auction_signal',saleNo:'SALE-1',lotNo:'3',itemName:'Government surplus heavy equipment tractor',description:'Public fleet equipment auction',startDate:'2026-12-12',url:'https://www.gsaauctions.gov/'}
+ ],now);
+ const direct=rows.find(x=>x.sourceId==='AWARD-1');assert.equal(direct.category,'corrections');assert.deepEqual(direct.links.map(x=>x.symbol),['CXW']);assert.equal(direct.links[0].linkType,'direct_recipient');
+ const police=rows.find(x=>x.sourceId==='AWARD-2');assert.equal(police.category,'public_safety');assert.ok(police.links.length>=3);assert.ok(police.links.every(x=>x.linkType==='sector_proxy'));
+ const auction=rows.find(x=>x.sourceId==='SALE-1-3');assert.equal(auction.category,'government_auction');assert.ok(auction.links.some(x=>x.symbol==='RBA'&&x.linkType==='sector_proxy'));
+ assert.equal(new Set(rows.map(x=>x.id)).size,3);
+});
+test('opportunity outcomes score later 1, 5 and 20 session closes without calling them profits',async()=>{
+ const start=Date.parse('2026-12-15T00:00:00Z'),times=Array.from({length:22},(_,i)=>Math.floor((start+i*86400000)/1000));
+ const event={id:'opportunity-test',sourceAt:new Date(start).toISOString(),links:[{symbol:'AXON',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
+ const result=await collectOpportunityOutcomeUpdates([event],async(path,params)=>{
+  assert.equal(path,'stock/candle');assert.equal(params.symbol,'AXON');assert.equal(params.resolution,'D');
+  return {s:'ok',t:times,c:times.map((_,i)=>100+i)};
+ },Date.parse('2027-01-15T00:00:00Z'));
+ assert.equal(result.checkedSymbols,1);assert.equal(result.updates.length,1);
+ const outcomes=result.updates[0].outcomes;
+ assert.ok(Math.abs(outcomes['1d'].returnPct-1)<1e-9);
+ assert.ok(Math.abs(outcomes['5d'].returnPct-5)<1e-9);
+ assert.ok(Math.abs(outcomes['20d'].returnPct-20)<1e-9);
+ const summary=summarizeOpportunityLearning([{category:'public_safety',links:[{symbol:'AXON',linkType:'sector_proxy',outcomes}]}]);
+ assert.equal(summary[0].horizons['20d'].observed,1);assert.equal(summary[0].horizons['20d'].positive,1);
+});
+test('learning tick persists new opportunity events and later price outcomes in its existing signed state',async()=>{
+ let clock=time;const db=store();
+ const event={id:'opportunity-persist',sourceType:'government_award_signal',category:'corrections',sourceAt:new Date(time).toISOString(),title:'Prison project',links:[{symbol:'CXW',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
+ const lab=createLearningLab({store:db,feed:async()=>feed(clock),tradeStatus:async()=>({history:[],positions:{}}),now:()=>clock,id:()=> 'test-lease',research:async({memory})=>{
+  assert.ok(Array.isArray(memory.opportunityLearning));
+  return {day:'2026-11-24',aiStatus:'ready',opportunitySignals:[event],opportunityOutcomeUpdates:[{eventId:event.id,symbol:'CXW',baseline:{sessionDate:'2026-11-24',price:100},outcomes:{'1d':{status:'observed',sessionDate:'2026-11-25',price:101,returnPct:1}}}],evidence:[],interpretation:{stocks:[]}};
+ }});
+ const result=await lab.tick({refreshResearch:true});assert.equal(result.status,'learning_updated');
+ const saved=db.peek().data.opportunityLearning[0];assert.equal(saved.id,event.id);assert.equal(saved.links[0].baseline.price,100);assert.equal(saved.links[0].outcomes['1d'].returnPct,1);
+ const view=await lab.read();assert.equal(view.opportunityLearning.eventsTracked,1);assert.equal(view.opportunityLearning.observedOutcomes['1d'],1);
+});
 test('pushed hourly research alerts and their later outcomes become sourced AI learning evidence',()=>{
  const now=Date.parse('2026-12-15T18:00:00Z');
  const rows=marketAlertEvidence({alertLearning:[
