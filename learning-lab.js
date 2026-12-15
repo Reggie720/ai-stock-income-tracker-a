@@ -160,7 +160,7 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
    if(research&&batch&&(!lastResearch||time-Date.parse(lastResearch.at)>=(refreshResearch?MINUTE:5*MINUTE))){
     const batchKey=batch.join(',');next.researchAttempts.push({day,batchKey,at:new Date(time).toISOString()});next.researchAttempts=next.researchAttempts.slice(-540);
     try{
-    const report=await research({feed:f,memory:labView(next,f,time,f?.learning||null,tradeSnapshot?.positions||{}),day,now:time,symbols:batch});
+    const researchMemory=labView(next,f,time,f?.learning||null,tradeSnapshot?.positions||{});researchMemory.opportunityLearningLedger=next.opportunityLearning;const report=await research({feed:f,memory:researchMemory,day,now:time,symbols:batch});
     for(const signal of (Array.isArray(report.opportunitySignals)?report.opportunitySignals:[])){
      if(!next.opportunityLearning.some(x=>x.id===signal.id))next.opportunityLearning.push(signal);
     }
