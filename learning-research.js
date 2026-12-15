@@ -11,7 +11,7 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
  if(!value||typeof value.summary!=='string'||value.summary.length>1600||/https?:\/\//i.test(value.summary)||!Array.isArray(value.stocks))throw Error('Invalid AI note');
  const ids=new Set(evidence.map(x=>x.id)),seen=new Set();
  const stocks=value.stocks.map(n=>{
-  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!n.evidenceIds.length||n.evidenceIds.some(id=>!ids.has(id)||(id!=='memory'&&!id.startsWith(n.symbol+'-')&&!id.startsWith('market-award-')&&!id.startsWith('market-news-')))||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Unsupported AI claim sources');
+  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!n.evidenceIds.length||n.evidenceIds.some(id=>!ids.has(id)||(id!=='memory'&&!id.startsWith(n.symbol+'-')&&!id.startsWith('market-award-')&&!id.startsWith('market-news-')&&!id.startsWith('market-auction-')))||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Unsupported AI claim sources');
   if(n.priceBias!==undefined&&!['bullish','bearish','neutral','not_enough_evidence'].includes(n.priceBias))throw Error('Invalid price bias');if(n.horizon!==undefined&&!['intraday','1d','1w','1m','unspecified'].includes(n.horizon))throw Error('Invalid forecast horizon');seen.add(n.symbol);return {symbol:n.symbol,assessment:clean(n.assessment,1000),priceBias:n.priceBias||'not_enough_evidence',horizon:n.horizon||'unspecified',evidenceIds:[...new Set(n.evidenceIds)],risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
  });
  const missing=symbols.filter(symbol=>!seen.has(symbol));
@@ -71,7 +71,7 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    rows.push(...batchRows);
   }
   let marketOpportunityResearch={source:'USAspending.gov',newsSource:'GDELT DOC 2.0',requestedThemes:0,successfulThemes:0,awardCount:0,newsCount:0,sourceStatus:[],newsSourceStatus:[],period:null,slot:awardSlot,evidence:[]};
-  if(cachedMarketOpportunity){marketOpportunityResearch={...cachedMarketOpportunity.marketOpportunityResearch,cacheReused:true,evidence:cachedMarketOpportunity.evidence.filter(x=>typeof x?.id==='string'&&(x.id.startsWith('market-award-')||x.id.startsWith('market-news-')))};evidence.push(...marketOpportunityResearch.evidence);}
+  if(cachedMarketOpportunity){marketOpportunityResearch={...cachedMarketOpportunity.marketOpportunityResearch,cacheReused:true,evidence:cachedMarketOpportunity.evidence.filter(x=>typeof x?.id==='string'&&(x.id.startsWith('market-award-')||x.id.startsWith('market-news-')||x.id.startsWith('market-auction-')))};evidence.push(...marketOpportunityResearch.evidence);}
   else{const freshMarketOpportunity=await publicOpportunityPromise;if(freshMarketOpportunity){marketOpportunityResearch=freshMarketOpportunity;marketOpportunityResearch.slot=awardSlot;evidence.push(...marketOpportunityResearch.evidence);}}
   const aiEvidence=evidence.map(item=>{
    const base={id:item.id,type:item.type,...(item.symbol?{symbol:item.symbol}:{}),...(item.asOf?{asOf:item.asOf}:{})};
