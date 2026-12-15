@@ -190,3 +190,15 @@ test('pushed hourly research alerts and their later outcomes become sourced AI l
  assert.ok(validateResearchNote(note,rows,['URI']));
  assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-999']}]},rows,['URI']));
 });
+
+test('cross-ticker alert history is visible for pattern learning but cannot be cited as another stock prediction',()=>{
+ const now=Date.parse('2026-12-15T18:00:00Z');
+ const rows=marketAlertEvidence({alertLearning:[
+  {id:826,symbol:'URI',createdAt:'2026-12-15T16:36:00Z',metrics:{last_price:1030.51},outcomes:[{horizonMinutes:60,status:'observed',returnPercent:.180493}]},
+  {id:829,symbol:'CLBT',createdAt:'2026-12-15T16:36:00Z',metrics:{last_price:17.25},outcomes:[{horizonMinutes:60,status:'observed',returnPercent:-.4}]}
+ ]},null,now);
+ assert.equal(rows.filter(x=>x.type==='market_alert_outcome').length,2);
+ const note={summary:'URI alert was positive.',stocks:[{symbol:'URI',assessment:'URI had a positive measured one-hour outcome.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-826'],risks:[],unknowns:[]}]};
+ assert.ok(validateResearchNote(note,rows,['URI']));
+ assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-829']}]},rows,['URI']),/Cross-symbol alert evidence/);
+});
