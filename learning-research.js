@@ -93,6 +93,34 @@ export async function collectOpportunityOutcomeUpdates(events,provider,now,lastC
 }
 
 
+export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
+ if(!value||typeof value.summary!=='string'||value.summary.length>1600||/https?:\/\//i.test(value.summary)||!Array.isArray(value.stocks))throw Error('Invalid AI note');
+ const ids=new Set(evidence.map(x=>x.id)),evidenceById=new Map(evidence.map(x=>[x.id,x])),seen=new Set();
+ const stocks=value.stocks.map(n=>{
+  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!n.evidenceIds.length||n.evidenceIds.some(id=>!ids.has(id)||(id!=='memory'&&!id.startsWith(n.symbol+'-')&&!id.startsWith('market-award-')&&!id.startsWith('market-news-')&&!id.startsWith('market-auction-')&&!id.startsWith('market-sam-')&&!id.startsWith('market-alert-')&&!id.startsWith('opportunity-')))||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Unsupported AI claim sources');
+  if(n.evidenceIds.some(id=>id.startsWith('market-alert-')&&['market_alert_outcome','market_alert_symbol_summary'].includes(evidenceById.get(id)?.type)&&evidenceById.get(id)?.symbol!==n.symbol))throw Error('Cross-symbol alert evidence is not a direct source');
+  if(n.evidenceIds.some(id=>evidenceById.get(id)?.type==='opportunity_outcome_summary'&&evidenceById.get(id)?.symbol!==n.symbol))throw Error('Cross-symbol opportunity outcome evidence is not a direct source');
+  if(n.evidenceIds.some(id=>['opportunity_outcome_example','opportunity_event_link'].includes(evidenceById.get(id)?.type)&&!(evidenceById.get(id)?.links||[]).some(link=>link.symbol===n.symbol)))throw Error('Opportunity evidence does not link to this instrument');
+  if(n.priceBias!==undefined&&!['bullish','bearish','neutral','not_enough_evidence'].includes(n.priceBias))throw Error('Invalid price bias');if(n.horizon!==undefined&&!['intraday','1d','1w','1m','unspecified'].includes(n.horizon))throw Error('Invalid forecast horizon');seen.add(n.symbol);return {symbol:n.symbol,assessment:clean(n.assessment,1000),priceBias:n.priceBias||'not_enough_evidence',horizon:n.horizon||'unspecified',evidenceIds:[...new Set(n.evidenceIds)],risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
+ });
+ const missing=symbols.filter(symbol=>!seen.has(symbol));
+ for(const symbol of missing)stocks.push({symbol,assessment:'The AI did not return a complete assessment; current evidence is insufficient for a directional view.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['memory'],risks:[],unknowns:['No complete AI assessment was returned for this instrument.']});
+ const summary=clean(value.summary,1600);
+ return {summary:clean(missing.length?summary+' '+missing.length+' instrument(s) were conservatively marked insufficient because the AI omitted them.':summary,1600),stocks,label:'AI interpretation of supplied evidence; not a verified prediction or an order instruction'};
+}
+export function priorResearchEvidence(reports=[],symbols=RESEARCH_SYMBOLS){
+ const out=[];
+ for(const report of (Array.isArray(reports)?reports:[]).slice(0,2)){
+  if(report?.aiStatus!=='ready'||!report.interpretation)continue;
+  for(const note of report.interpretation.stocks||[]){
+   if(!symbols.includes(note.symbol)||typeof note.assessment!=='string')continue;
+   const quote=(report.evidence||[]).find(x=>x.id===note.symbol+'-quote'&&x.type==='price');
+   out.push({id:note.symbol+'-prior-'+out.length,symbol:note.symbol,type:'prior_research_sheet',day:report.day||null,asOf:report.at||null,previousAssessment:clean(note.assessment,120),previousRisks:(note.risks||[]).slice(0,1).map(x=>clean(x,60)),previousUnknowns:(note.unknowns||[]).slice(0,1).map(x=>clean(x,60)),priorQuote:quote?{price:quote.price,asOf:quote.asOf}:null});
+  }
+ }
+ return out.slice(0,12);
+}
+
 export function marketAlertEvidence(feed,symbols=null,now=Date.now()){
  const bySymbol=new Map();
  for(const alert of (Array.isArray(feed?.alertLearning)?feed.alertLearning:[])){
