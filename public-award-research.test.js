@@ -10,7 +10,7 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   };
   const now = Date.parse('2026-12-15T12:00:00Z');
   const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now });
-  assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, PUBLIC_AWARD_THEMES.length * 2);
+  assert.equal(calls.filter(call => call.url.includes('api.usaspending.gov')).length, 24);
   assert.equal(calls.filter(call => call.url.includes('gdeltproject.org')).length, 6);
   assert.equal(calls.filter(call => call.url.includes('api.gsa.gov/assets/gsaauctions')).length, 0);
   assert.equal(report.samSourceStatus.reason, 'missing_api_key');
@@ -18,13 +18,13 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   assert.equal(report.selectedNewsThemes, 6);
   assert.equal(report.newsSourceStatus.length, 6);
   assert.equal(PUBLIC_NEWS_THEMES.length, 24);
-  assert.equal(report.schemaVersion, 8);
+  assert.equal(report.schemaVersion, 9);
   assert.equal(report.requestedThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.successfulThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.period.endDate, '2026-12-15');
   assert.equal(report.period.startDate, '2025-12-15');
   assert.ok(calls.every(call => call.url.includes('api.usaspending.gov') || call.url.includes('gdeltproject.org') || call.url.includes('api.gsa.gov/assets/gsaauctions')));
-  const awardCalls=calls.filter(call => call.url.includes('api.usaspending.gov'));assert.equal(awardCalls.length,PUBLIC_AWARD_THEMES.length*2);assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('A')&&call.body.fields.includes('End Date')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('IDV_A')&&call.body.fields.includes('Last Date to Order')));assert.equal(new Set(awardCalls.map(call=>call.body.filters.keywords[0])).size,PUBLIC_AWARD_THEMES.length);
+  const awardCalls=calls.filter(call => call.url.includes('api.usaspending.gov'));assert.equal(awardCalls.length,24);assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('A')&&call.body.fields.includes('End Date')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('IDV_A')&&call.body.fields.includes('Last Date to Order')));assert.equal(new Set(awardCalls.map(call=>call.body.filters.keywords[0])).size,12);assert.equal(report.themeRotation.totalThemes,24);assert.equal(report.themeRotation.scannedThemes,12);assert.equal(report.themeRotation.targetedThemes,7);assert.equal(report.themeRotation.estimatedFullCoverageHours,12);
 });
 
 
@@ -109,7 +109,7 @@ test('public award collector records unavailable themes without inventing awards
   const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now: Date.parse('2026-12-15T12:00:00Z') });
   assert.equal(report.awardCount, 0);
   assert.equal(report.successfulThemes, 0);
-  assert.equal(report.sourceStatus.length, PUBLIC_AWARD_THEMES.length * 2);
+  assert.equal(report.sourceStatus.length,24);
   assert.ok(report.sourceStatus.every(x => x.status === 'unavailable' && x.errorType === 'Error' && x.errorMessage === 'network down'));
   assert.ok(report.newsSourceStatus.every(x => x.status === 'unavailable' && x.errorType === 'Error' && x.errorMessage === 'network down'));
 });
