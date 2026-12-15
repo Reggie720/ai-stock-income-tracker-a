@@ -104,7 +104,7 @@ function historicalBias(note){
 export function historicalSheetAudit(reports=[],dailyHistory=[],now=Date.now()){
  const rows=Array.isArray(dailyHistory)?dailyHistory:[],notes=[];
  for(const report of Array.isArray(reports)?reports:[]){
-  const at=Date.parse(report.at||report.day);if(!Number.isFinite(at))continue;
+  const at=Date.parse(report.at||report.day);if(!Number.isFinite(at)||at>now)continue;
   for(const note of report.interpretation?.stocks||[]){
    const symbol=note.symbol;if(!RESEARCH_SYMBOLS.includes(symbol))continue;
    const series=rows.filter(x=>x.symbol===symbol&&Number.isFinite(Date.parse(x.quote_at))&&Date.parse(x.quote_at)<=at&&Number.isFinite(Number(x.price))&&Number(x.price)>0).sort((a,b)=>Date.parse(a.quote_at)-Date.parse(b.quote_at));
