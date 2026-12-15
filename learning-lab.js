@@ -119,7 +119,7 @@ export function historicalSheetAudit(reports=[],dailyHistory=[],now=Date.now()){
 }
 export function historicalSheetArchive(reports=[]){
  const all=Array.isArray(reports)?reports:[];
- return RESEARCH_SYMBOLS.map(symbol=>{const history=[];for(const report of all){for(const note of report.interpretation?.stocks||[]){if(note.symbol!==symbol)continue;history.push([report.day||null,historicalBias(note),note.horizon||'unspecified',String(note.assessment||'').slice(0,80)]);}}return {symbol,sheets:history.length,history};});
+ return RESEARCH_SYMBOLS.map(symbol=>{const history=[];for(const report of all){for(const note of report.interpretation?.stocks||[]){if(note.symbol!==symbol)continue;history.push([report.day||null,historicalBias(note),note.horizon||'unspecified',String(note.assessment||'').slice(0,110)]);}}return {symbol,sheets:history.length,history};});
 }
 export function labView(s,feed,now,legacy=null,positions={}){
  validateLab(s);const observed=s.observations.filter(x=>x.status==='observed'),dates=new Set(observed.map(x=>x.day));
