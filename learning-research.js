@@ -105,7 +105,7 @@ export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
  if(!value||typeof value.summary!=='string'||value.summary.length>1600||/https?:\/\//i.test(value.summary)||!Array.isArray(value.stocks))throw Error('Invalid AI note');
  const evidenceById=new Map(evidence.map(x=>[x.id,x])),seen=new Set();
  const stocks=value.stocks.map(n=>{
-  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\\/\\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Invalid AI stock assessment');
+  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Invalid AI stock assessment');
   const originalIds=[...new Set(n.evidenceIds.filter(id=>typeof id==='string'))];
   const validIds=originalIds.filter(id=>{
    const source=evidenceById.get(id);if(!source)return false;
