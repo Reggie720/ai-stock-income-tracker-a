@@ -90,7 +90,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         try {
           const response = await request(API, {
             method: 'POST',
-            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'AI-Stock-Income-Tracker/2.0 public-sector research', 'Referer': 'https://www.usaspending.gov/' },
             body: JSON.stringify({
               filters: {
                 keywords: [theme],
@@ -175,7 +175,10 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     const newsStart = (newsSlot % newsBatchCount) * newsBatchSize;
     const selectedNewsThemes = PUBLIC_NEWS_THEMES.slice(newsStart, newsStart + newsBatchSize);
     const seenArticles = new Set();
-    const newsResults = await Promise.all(selectedNewsThemes.map(async theme => {
+    const newsResults = [];
+    for (let offset = 0; offset < selectedNewsThemes.length; offset += 2) {
+      const newsBatch = selectedNewsThemes.slice(offset, offset + 2);
+      newsResults.push(...await Promise.all(newsBatch.map(async theme => {
       try {
         const url = new URL(GDELT_API);
         url.searchParams.set('query', theme);
@@ -184,7 +187,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         url.searchParams.set('timespan', '7d');
         url.searchParams.set('maxrecords', '3');
         url.searchParams.set('sort', 'DateDesc');
-        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(12000) });
+        const response = await request(url.href, { headers: { 'Accept': 'application/json', 'User-Agent': 'AI-Stock-Income-Tracker/2.0 public-sector research' }, redirect: 'error', signal: AbortSignal.timeout(12000) });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const payload = await response.json();
         const articles = Array.isArray(payload?.articles) ? payload.articles : [];
@@ -200,7 +203,9 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       } catch (error) {
         return { theme, status: 'unavailable', errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned', items: [] };
       }
-    }));
+      })));
+      if (offset + 2 < selectedNewsThemes.length && newsDelayMs > 0) await new Promise(resolve => setTimeout(resolve, newsDelayMs));
+    }
     for (const group of newsResults) {
       let returned = 0;
       for (const item of group.items) {
