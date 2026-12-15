@@ -11,8 +11,8 @@ test('timing board refuses weekly and monthly guesses when historical samples ar
 test('weekly and monthly entries require measured pullback and a confirmed daily reversal',()=>{
  const rows=days('JEPI',25,60);rows.forEach((x,i)=>{if(i>=20)x.price=[58,50,51,52,53][i-20];});rows[24].session_date='2026-12-14';rows[24].quote_at='2026-12-14T17:00:00Z';
  const b=buildMarketTimingBoard({dailyHistory:rows,stocks:[stock('JEPI',52.2)],now});
- assert.equal(b.stocks[0].weekly.status,'WATCH_BUY');
- assert.equal(b.stocks[0].monthly.status,'WATCH_BUY');
+ assert.equal(b.stocks[0].weekly.status,'WATCH_BUY',JSON.stringify(b.stocks[0]));
+ assert.equal(b.stocks[0].monthly.status,'WATCH_BUY',JSON.stringify(b.stocks[0]));
 });
 test('fast timing requires clean recent samples, a dip and three rising quotes',()=>{
  const history=Array.from({length:8},(_,i)=>({at:new Date(now-(7-i)*5*60000).toISOString(),price:[52,51.8,51.6,51.5,51.55,51.62,51.7,51.8][i]}));
