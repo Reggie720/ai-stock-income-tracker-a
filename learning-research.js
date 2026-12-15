@@ -31,8 +31,8 @@ export function priorResearchEvidence(reports=[],symbols=RESEARCH_SYMBOLS){
 export function createResearchCollector({env=process.env,request=fetch}={}){
  async function provider(path,params){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Source unavailable');return r.json();}
  return async function research({feed,memory,day,now,symbols=RESEARCH_SYMBOLS}){
-  const evidence=[{id:'memory',type:'learning_memory',asOf:new Date(now).toISOString(),facts:{prospectiveForecasts:memory.prospectiveForecasts,completedForecasts:memory.completedForecasts,trainingWindow:memory.trainingWindow,activeVersion:memory.activeVersion,tradeResults:memory.tradeResults}}];
-
+  const evidence=[{id:'memory',type:'learning_memory',asOf:new Date(now).toISOString(),facts:{prospectiveForecasts:memory.prospectiveForecasts,completedForecasts:memory.completedForecasts,trainingWindow:memory.trainingWindow,activeVersion:memory.activeVersion,stockMemory:memory.stockMemory,tradeResults:memory.tradeResults}}];
+  evidence.push(...priorResearchEvidence(memory?.reports||[],symbols));
   for(const archive of memory?.historicalSheetArchive||[]){if(symbols.includes(archive.symbol)&&Array.isArray(archive.history)&&archive.history.length)evidence.push({id:archive.symbol+'-archive',symbol:archive.symbol,type:'historical_research_archive',sheetCount:archive.sheets,history:archive.history});}
   const from=new Date(Date.parse(day+'T12:00Z')-7*86400000).toISOString().slice(0,10);
   const rows=await Promise.all(symbols.map(async symbol=>{
