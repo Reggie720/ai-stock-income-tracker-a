@@ -11,7 +11,7 @@ function cleanDaily(rows,symbol,stock,now){
  for(const x of Array.isArray(rows)?rows:[]){
   if(x?.symbol!==symbol||!finite(x.price)||x.price<=0)continue;
   const at=Date.parse(x.quote_at||x.quoteAt);const day=String(x.session_date||x.day||'');
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||!Number.isFinite(at)||at>now)continue;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(at)||at>now)continue;
   const prior=byDay.get(day);if(!prior||at>prior.at)byDay.set(day,{day,at,price:x.price});
  }
  const quoteAt=Date.parse(stock?.quoteAt);
