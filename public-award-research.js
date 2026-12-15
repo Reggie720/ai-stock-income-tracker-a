@@ -53,7 +53,7 @@ export function createPublicAwardCollector({ request = fetch } = {}) {
               filters: {
                 keywords: [theme],
                 time_period: [{ start_date: startDate, end_date: endDate }],
-                award_type_codes: ['A', 'B', 'C', 'D']
+                award_type_codes: ['A', 'B', 'C', 'D', '02', '03', '04', '05']
               },
               fields: FIELDS,
               limit: 4,
@@ -108,8 +108,8 @@ export function createPublicAwardCollector({ request = fetch } = {}) {
         seen.add(key);
         evidence.push({
           id: 'market-award-' + (evidence.length + 1),
-          type: 'government_contract_award',
-          source: 'USAspending.gov public award data',
+          type: 'government_award_signal',
+          source: 'USAspending.gov federal contract and grant award data',
           url: SOURCE,
           asOf: row.modifiedDate || row.obligationDate || endDate,
           ...row
