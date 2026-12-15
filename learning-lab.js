@@ -10,8 +10,8 @@ const clone=x=>structuredClone(x);
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 
 const STORED_EVIDENCE_LIMIT=6000;
-const STORED_EVIDENCE_PRIORITY={learning_memory:0,price:1,opportunity_event_link:2,opportunity_outcome_summary:3,opportunity_outcome_example:4,market_alert_learning_summary:5,market_alert_symbol_summary:6,prior_research_sheet:7,historical_research_archive_summary:8,company_profile:9,news_headline:10};
-const STORED_EVIDENCE_CAPS={learning_memory:1,price:24,opportunity_event_link:12,opportunity_outcome_summary:18,opportunity_outcome_example:6,market_alert_learning_summary:1,market_alert_symbol_summary:6,prior_research_sheet:12,historical_research_archive_summary:8,company_profile:12,news_headline:12};
+const STORED_EVIDENCE_PRIORITY={learning_memory:0,price:1,opportunity_event_link:2,opportunity_outcome_summary:3,opportunity_outcome_example:4,opportunity_outcome_global_summary:5,market_alert_learning_summary:6,market_alert_symbol_summary:6,prior_research_sheet:7,historical_research_archive_summary:8,company_profile:9,news_headline:10};
+const STORED_EVIDENCE_CAPS={learning_memory:1,price:24,opportunity_event_link:12,opportunity_outcome_summary:18,opportunity_outcome_example:6,opportunity_outcome_global_summary:1,market_alert_learning_summary:1,market_alert_symbol_summary:6,prior_research_sheet:12,historical_research_archive_summary:8,company_profile:12,news_headline:12};
 export function compactStoredReport(report){
  if(!report||!Array.isArray(report.evidence)||report.evidenceArchive?.encoding==='gzip-base64')return report;
  const raw=report.evidence,serialized=JSON.stringify(raw),archive=gzipSync(Buffer.from(serialized)).toString('base64');
