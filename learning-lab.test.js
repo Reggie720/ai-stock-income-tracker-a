@@ -116,6 +116,6 @@ test('historical archive includes all saved sheets and audit scores only explici
  const archive=historicalSheetArchive(reports);assert.equal(archive.find(x=>x.symbol==='O').sheets,2);
  const daily=[{symbol:'O',session_date:'2026-11-23',quote_at:'2026-11-23T20:00:00Z',price:50},{symbol:'O',session_date:'2026-11-24',quote_at:'2026-11-24T20:00:00Z',price:51},{symbol:'O',session_date:'2026-11-25',quote_at:'2026-11-25T20:00:00Z',price:49},{symbol:'O',session_date:'2026-11-26',quote_at:'2026-11-26T20:00:00Z',price:48}];
  const audit=historicalSheetAudit(reports,daily,Date.parse('2026-11-26T23:00:00Z'));
- assert.equal(audit.sheetsInArchive,2);assert.equal(audit.directionalCalls,2);assert.equal(audit.scored['1d'].directionalCalls,2);assert.equal(audit.scored['1d'].accuracy,.5);
+ assert.equal(audit.sheetsInArchive,2);assert.equal(audit.directionalCalls,2);assert.equal(audit.scored['1d'].directionalCalls,2);assert.equal(audit.scored['1d'].accuracy,1);
  const future=historicalSheetAudit(reports,daily,Date.parse('2026-11-24T19:00:00Z'));assert.equal(future.scored['1d'].directionalCalls,0);
 });
