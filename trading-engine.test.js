@@ -6,7 +6,7 @@ const now=Date.parse('2026-11-23T16:00:00Z');
 const approval={version:PLAN_VERSION,portfolioBinding:portfolioBinding(id),accepted:true,equityAccountConfirmed:true,settledFundsConfirmed:true,marketOrderAccepted:true,products:['JEPI-USD']};
 function store(){let row={version:0,data:emptyEngine()};return {async read(){return structuredClone(row);},async cas(v,data){if(v!==row.version)return false;row={version:v+1,data:structuredClone(data)};return true;},peek:()=>structuredClone(row)};}
 const feed=()=>({monitor:{enabled:true},updatedAt:new Date(now).toISOString(),stocks:[{symbol:'JEPI',quote:50,quoteAt:new Date(now).toISOString(),pattern:{qualifies:true}}]});
-function rig(){const db=store(),calls=[];const broker={account:async()=>({portfolioId:id,canTrade:true,spendableUsd:'25'}),submit:async o=>{calls.push(o);return {order_id:'order-test-1'};},get:async()=>({order_id:'order-test-1',product_id:'JEPI-USD',side:'BUY',status:'FILLED',filled_size:'0.02',average_filled_price:'50',total_fees:'0'})};return {db,calls,broker,engine:new TradingEngine({store:db,broker,feed:async()=>feed(),now:()=>now,id:()=>client})};}
+function rig({requireApproval=false}={}){const db=store(),calls=[];const broker={account:async()=>({portfolioId:id,canTrade:true,spendableUsd:'25'}),submit:async o=>{calls.push(o);return {order_id:'order-test-1'};},get:async()=>({order_id:'order-test-1',product_id:'JEPI-USD',side:'BUY',status:'FILLED',filled_size:'0.02',average_filled_price:'50',total_fees:'0'})};return {db,calls,broker,engine:new TradingEngine({store:db,broker,feed:async()=>feed(),now:()=>now,id:()=>client,requireApproval})};}
 test('owner must approve exact plan, stock-account assertion and market-order risk; start places no trade',async()=>{
  const r=rig();for(const patch of [{accepted:false},{equityAccountConfirmed:false},{marketOrderAccepted:false},{products:['BTC-USD']},{version:'old'}])await assert.rejects(r.engine.start({...approval,...patch}));
  await r.engine.start(approval);assert.equal(r.calls.length,0);assert.equal(r.db.peek().data.cashCents,'200');
@@ -15,6 +15,16 @@ test('durable reservation precedes financial call, then a verified fill is recon
  const r=rig();await r.engine.start(approval);assert.equal(await r.engine.tick(),'reserved');assert.equal(r.calls.length,0);assert.equal(r.db.peek().data.pending.phase,'reserved');
  assert.equal(await r.engine.tick(),'submitted');assert.equal(r.calls.length,1);assert.equal(r.calls[0].clientOrderId,client);
  await r.engine.tick();const s=r.db.peek().data;assert.equal(s.cashCents,'100');assert.equal(s.spentCents,'100');assert.equal(s.positions['JEPI-USD'].quantity,'0.02');assert.equal(s.history.length,1);await r.engine.tick();assert.equal(r.calls.length,1);
+});
+test('manual mode requires a separate exact approval for every order',async()=>{
+ const r=rig({requireApproval:true});await r.engine.start(approval);
+ assert.equal(await r.engine.tick(),'reserved');assert.equal(r.calls.length,0);
+ const proposal=r.db.peek().data.pending;assert.equal(proposal.phase,'reserved');
+ assert.equal(await r.engine.tick(),'approval_required');assert.equal(r.calls.length,0);
+ await assert.rejects(r.engine.approvePendingOrder('wrong-client-order-id'));assert.equal(r.calls.length,0);
+ assert.equal(await r.engine.approvePendingOrder(proposal.clientOrderId),'submitted');
+ assert.equal(r.calls.length,1);assert.equal(r.calls[0].clientOrderId,proposal.clientOrderId);
+ assert.equal(r.db.peek().data.pending.phase,'submitted');
 });
 test('two workers cannot submit the same reservation twice',async()=>{
  const r=rig();await r.engine.start(approval);await r.engine.tick();await Promise.all([r.engine.tick(),r.engine.tick()]);assert.equal(r.calls.length,1);
