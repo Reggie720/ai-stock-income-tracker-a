@@ -107,7 +107,7 @@ export function reconcileOrder(s,order,now){
 
 // Storage uses atomic compare-and-swap. Broker methods must never retry writes.
 export class TradingEngine{
- constructor({store,broker,feed,now=Date.now,id=randomUUID}){Object.assign(this,{store,broker,feed,now,id});}
+ constructor({store,broker,feed,now=Date.now,id=randomUUID,requireApproval=false}){Object.assign(this,{store,broker,feed,now,id,requireApproval});}
  async status(){const row=await this.store.read();validateEngine(row.data);return row;}
  async pause(){for(let n=0;n<3;n++){const row=await this.status(),next={...row.data,mode:'paused',reason:'Paused by owner. In-flight orders may still fill.'};if(await this.store.cas(row.version,next))return next;}throw Error('State changed; refresh before retrying');}
  async start(approval){
@@ -200,6 +200,32 @@ export class TradingEngine{
   const next=copy(s);next.cashCents=String(money(s.cashCents)+amount);next.unsettled=next.unsettled.filter(x=>!input.orderIds.includes(x.orderId));next.settlementAttestations=[...(next.settlementAttestations||[]),{orderIds:input.orderIds,cents:String(amount),at:new Date(this.now()).toISOString(),basis:'Owner confirmed settlement; scoped USD coverage independently checked.'}];
   if(!await this.store.cas(row.version,next))throw Error('Trading ledger changed; review settlement again');return next;
  }
+ async approvePendingOrder(clientOrderId){
+  if(!this.requireApproval)throw Error('Per-order approval is not enabled');
+  const row=await this.status(),s=row.data,now=this.now();
+  if(s.mode!=='active'||!s.pending||s.pending.phase!=='reserved'||s.pending.clientOrderId!==clientOrderId||s.pending.orderId)throw Error('No matching reserved order is awaiting approval');
+  if(!session(now).open)throw Error('Regular market session is closed');
+  let account;
+  try{account=await this.broker.account();}catch{await this.store.cas(row.version,{...s,mode:'paused',pending:null,reason:'Account check failed before owner-approved submission. No order was sent.'});return 'account_preflight_blocked';}
+  if(!account.canTrade||account.portfolioId!==s.portfolioId)throw Error('Trading permission or portfolio changed');
+  const decision=decideOrder({...s,pending:null,recheckingEntryId:s.pending.scheduledEntryId,attempts:s.attempts.filter(x=>x!==s.pending.attemptKey)},await this.feed(),now);
+  if(!decision||decision.productId!==s.pending.productId||decision.side!==s.pending.side){await this.store.cas(row.version,{...s,pending:null,reason:'Signal expired before owner approval.'});return 'expired';}
+  if(s.pending.side==='BUY'&&(units(account.spendableUsd)<SCALE+money(s.reserveCents)*(SCALE/100n)||money(s.cashCents)<100n||money(s.spentCents)+100n>buyingCapCents(s)))return 'insufficient_funds';
+  const next=copy(s);next.pending.phase='submitting';next.pending.sentAt=now;next.pending.signalQuoteAt=decision.signalQuoteAt;
+  if(!await this.store.cas(row.version,next))return 'concurrent_worker';
+  try{
+   const response=await this.broker.submit({...next.pending,portfolioId:s.portfolioId,protectedReserveCents:s.reserveCents,approval:{...s.approval,budgetIncrease:s.budgetIncrease}});
+   if(!response||typeof response.order_id!=='string'||response.order_id.length<5)throw Error('Unknown outcome');
+   for(let n=0;n<3;n++){const savedRow=await this.status();if(savedRow.data.pending?.clientOrderId!==next.pending.clientOrderId)throw Error('Ledger changed');const saved=copy(savedRow.data);saved.pending={...saved.pending,phase:'submitted',orderId:response.order_id};if(saved.pending.scheduledEntryId)saved.scheduledEntry.status='submitted';if(await this.store.cas(savedRow.version,saved))return 'submitted';}
+   throw Error('Order ID persistence uncertain');
+  }catch(e){
+   const latest=await this.status();if(latest.data.pending?.clientOrderId===next.pending.clientOrderId){
+    if(e.noOrderSent===true){await this.store.cas(latest.version,{...latest.data,mode:'paused',pending:null,reason:'No order sent: '+e.message});return 'preflight_blocked';}
+    await this.store.cas(latest.version,{...latest.data,mode:'paused',pending:{...latest.data.pending,phase:'unknown',sentAt:now},reason:'Order outcome uncertain. No automatic retry or replacement order.'});
+   }
+   return 'unknown';
+  }
+ }
  async tick(){
   let row=await this.status(),s=row.data;const now=this.now();
   if(!s.lastTick||now-Date.parse(s.lastTick)>30000){await this.store.cas(row.version,{...s,lastTick:new Date(now).toISOString()});row=await this.status();s=row.data;}
@@ -212,6 +238,7 @@ export class TradingEngine{
    await this.store.cas(row.version,{...s,mode:'paused',pending:{...s.pending,phase:'unknown'},reason:'Order outcome unknown. Check Coinbase; this order will not be retried.'});return 'unknown';
   }
   if(s.mode!=='active')return 'off';
+  if(s.pending?.phase==='reserved'&&this.requireApproval)return 'approval_required';
   if(!s.pending){
    const feed=await this.feed(),equity=markEquity(s,feed,now);
    if(equity!==null&&equity<=(buyingCapCents(s)*(SCALE/100n)-units(PLAN.lossStop))/(SCALE/100n)&&s.buyPaused!==true){await this.store.cas(row.version,{...s,buyPaused:true,reason:'$10 loss threshold reached. New buys are stopped; existing exit rules remain enabled.'});return 'loss_stop';}

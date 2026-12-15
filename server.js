@@ -20,7 +20,7 @@ const verifyStockFees=createFeeScheduleVerifier();
 let tradingReadiness;
 let tradingEngine,workerBusy=false;
 const workerSignatures=new Map();
-const engine=()=>tradingEngine ||= new TradingEngine({store:createEngineStore(storageConfig),broker:createExecutionBroker({verifyFeeSchedule:verifyStockFees}),feed:tradingFeed});
+const engine=()=>tradingEngine ||= new TradingEngine({store:createEngineStore(storageConfig),broker:createExecutionBroker({verifyFeeSchedule:verifyStockFees}),feed:tradingFeed,requireApproval:true});
 function ownerOrigin(req){return req.headers.origin===(process.env.RENDER?'https://ai-stock-income-tracker-a.onrender.com':'http://'+req.headers.host);}
 let coinbaseStatus;
 import fs from 'node:fs/promises';
@@ -827,14 +827,14 @@ const server=http.createServer(async(req,res)=>{
    if(url.pathname==='/api/savings'&&req.method==='GET'){
     try{
      const {data}=await engine().status();
-     if(data.portfolioId){const n=BigInt(data.reserveCents);return send(res,200,{...savingsStatus(),reserve:`${n/100n}.${String(n%100n).padStart(2,'0')}`,liveAllocationEnabled:data.mode==='active'&&liveExecutionEnabled(),automaticTrading:data.mode==='active'&&liveExecutionEnabled(),message:'This is the bot’s bookkeeping reserve. It has not been transferred to a bank or PayPal. Unsettled proceeds remain pending; no withdrawal amount is verified.'});}
+     if(data.portfolioId){const n=BigInt(data.reserveCents);return send(res,200,{...savingsStatus(),reserve:`${n/100n}.${String(n%100n).padStart(2,'0')}`,liveAllocationEnabled:false,automaticTrading:false,orderApprovalRequired:true,message:'This is the bot’s bookkeeping reserve. It has not been transferred to a bank or PayPal. Unsettled proceeds remain pending; no withdrawal amount is verified.'});}
     }catch{}
     return send(res,200,savingsStatus());
    }
 
    if(url.pathname==='/api/trading/readiness'&&req.method==='GET'){
     const result=structuredClone(await (tradingReadiness ||= createTradingReadiness())());
-    try{const {data}=await engine().status();const live=liveExecutionEnabled();result.automaticTrading=data.mode==='active'&&live;result.ordersEnabled=data.mode==='active'&&live;if(!live&&!result.blockers.some(x=>x.code==='live_trading_locked'))result.blockers.push({code:'live_trading_locked',message:'Live execution is locked until the new timing strategy passes paper validation and a separately approved risk plan is enabled.'});
+    try{const {data}=await engine().status();const live=liveExecutionEnabled();result.automaticTrading=false;result.ordersEnabled=data.mode==='active'&&live;result.orderApprovalRequired=true;if(!live&&!result.blockers.some(x=>x.code==='live_trading_locked'))result.blockers.push({code:'live_trading_locked',message:'Live execution is locked until the new timing strategy passes paper validation and a separately approved risk plan is enabled.'});
      if(data.approval?.version===PLAN.version){result.blockers=result.blockers.filter(x=>x.code!=='strategy_review_required');result.stockApproval='owner_confirmed_not_broker_verified';}
      if(data.portfolioId&&typeof result.spendableUsd==='string'&&units(result.spendableUsd)>=(BigInt(data.cashCents)+BigInt(data.reserveCents))*10n**16n)result.blockers=result.blockers.filter(x=>x.code!=='below_budget');
     }catch{result.blockers.push({code:'ledger_unavailable',message:'The durable trading ledger could not be verified. Start remains blocked.'});}
@@ -847,6 +847,14 @@ const server=http.createServer(async(req,res)=>{
     if(!process.env.COINBASE_WORKER_TOKEN||process.env.COINBASE_WORKER_TOKEN.length<32)return send(res,409,{error:'The trading scheduler is not configured',automaticTrading:false});
     try{return send(res,200,{state:await engine().start(await body(req,4096))});}
     catch{return send(res,409,{error:'Could not start: review the plan, verify the selected stock account and Trade permission, available USD, and durable ledger. No new orders were sent by this action.',automaticTrading:false});}
+   }
+   if(url.pathname==='/api/trading/approve-order'&&req.method==='POST'){
+    if(!ownerOrigin(req))return send(res,403,{error:'Same-origin owner action required'});
+    if(!liveExecutionEnabled())return send(res,423,{error:'Live order submission is locked'});
+    if(workerBusy)return send(res,202,{status:'busy'});
+    const input=await body(req,1024);
+    if(!input||!/^[a-f0-9-]{36}$/.test(input.clientOrderId||''))return send(res,400,{error:'Select the exact pending order proposal'});
+    workerBusy=true;try{return send(res,200,{status:await engine().approvePendingOrder(input.clientOrderId)});}catch{return send(res,409,{error:'Order was not submitted. Refresh the proposal and verify the account.'});}finally{workerBusy=false;}
    }
    if(url.pathname==='/api/trading/pause'&&req.method==='POST'){
     if(!ownerOrigin(req))return send(res,403,{error:'Same-origin owner action required'});
