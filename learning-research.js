@@ -85,18 +85,6 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    if(item.type==='historical_research_archive_summary')return {...base,sheetCount:item.sheetCount,firstDay:item.firstDay,latestDay:item.latestDay,biasCounts:item.biasCounts,recentHistory:item.recentHistory};
    return base;
   });
-  const aiEvidence=evidence.map(item=>{
-   const base={id:item.id,type:item.type,...(item.symbol?{symbol:item.symbol}:{}),...(item.asOf?{asOf:item.asOf}:{})};
-   if(item.type==='learning_memory')return {...base,facts:{prospectiveForecasts:item.facts?.prospectiveForecasts,completedForecasts:item.facts?.completedForecasts,trainingWindow:item.facts?.trainingWindow,activeVersion:item.facts?.activeVersion}};
-   if(item.type==='company_profile')return {...base,name:item.name,industry:item.industry,exchange:item.exchange};
-   if(item.type==='news_headline')return {...base,headline:item.headline,source:item.source};
-   if(item.type==='price')return {...base,price:item.price,stale:item.stale,source:item.source};
-   if(item.type==='government_award_signal')return {...base,theme:item.theme,awardFamily:item.awardFamily,awardId:item.awardId,recipient:item.recipient,agency:item.agency,awardAmount:item.awardAmount,totalOutlays:item.totalOutlays,subsidyCost:item.subsidyCost,description:item.description,obligationDate:item.obligationDate,startDate:item.startDate,endDate:item.endDate,performanceStateCode:item.performanceStateCode,naics:item.naics,psc:item.psc};
-   if(item.type==='market_news_article')return {...base,theme:item.theme,headline:item.headline,publisher:item.publisher};
-   if(item.type==='prior_research_sheet')return {...base,day:item.day,previousAssessment:item.previousAssessment,previousRisks:item.previousRisks,previousUnknowns:item.previousUnknowns,priorQuote:item.priorQuote};
-   if(item.type==='historical_research_archive_summary')return {...base,sheetCount:item.sheetCount,firstDay:item.firstDay,latestDay:item.latestDay,biasCounts:item.biasCounts,recentHistory:item.recentHistory};
-   return base;
-  });
   const {evidence:marketEvidence,...marketOpportunitySummary}=marketOpportunityResearch;
   const report={day,at:new Date(now).toISOString(),aiStatus:'unavailable',evidence,sourceStatus:rows,researchCoverage:{batchSize,batchIndex:(slot%batchCount)+1,batchCount,rotationHours:3,symbolCount:symbols.length},marketOpportunityResearch:marketOpportunitySummary,interpretation:null};
   if(!env.GROQ_API_KEY){report.aiError='AI provider key unavailable';return report;}
