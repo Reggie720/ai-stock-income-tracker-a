@@ -125,7 +125,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 5200
     const seen = new Set();
     const evidence = [];
     for (const group of results) {
-      sourceStatus.push({ theme: group.theme, status: group.status, returned: group.rows.length });
+      sourceStatus.push({ theme: group.theme, status: group.status, returned: group.rows.length, ...(group.httpStatus ? { httpStatus: group.httpStatus } : {}), ...(group.errorType ? { errorType: group.errorType } : {}), ...(group.errorMessage ? { errorMessage: group.errorMessage } : {}) });
       for (const row of group.rows) {
         const key = row.awardId || [row.recipient, row.description, row.obligationDate].join('|');
         if (!key || seen.has(key)) continue;
