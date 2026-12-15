@@ -103,14 +103,22 @@ export async function collectOpportunityOutcomeUpdates(events,provider,now,lastC
 
 export function validateResearchNote(value,evidence,symbols=RESEARCH_SYMBOLS){
  if(!value||typeof value.summary!=='string'||value.summary.length>1600||/https?:\/\//i.test(value.summary)||!Array.isArray(value.stocks))throw Error('Invalid AI note');
- const ids=new Set(evidence.map(x=>x.id)),evidenceById=new Map(evidence.map(x=>[x.id,x])),seen=new Set();
+ const evidenceById=new Map(evidence.map(x=>[x.id,x])),seen=new Set();
  const stocks=value.stocks.map(n=>{
-  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\/\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!n.evidenceIds.length||n.evidenceIds.some(id=>!ids.has(id)||(id!=='memory'&&!id.startsWith(n.symbol+'-')&&!id.startsWith('market-award-')&&!id.startsWith('market-news-')&&!id.startsWith('market-auction-')&&!id.startsWith('market-sam-')&&!id.startsWith('market-alert-')&&!id.startsWith('opportunity-')))||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Unsupported AI claim sources');
-  if(n.evidenceIds.some(id=>id.startsWith('market-alert-')&&['market_alert_outcome','market_alert_symbol_summary'].includes(evidenceById.get(id)?.type)&&evidenceById.get(id)?.symbol!==n.symbol))throw Error('Cross-symbol alert evidence is not a direct source');
-  if(n.evidenceIds.some(id=>evidenceById.get(id)?.type==='opportunity_outcome_summary'&&evidenceById.get(id)?.symbol!==n.symbol))throw Error('Cross-symbol opportunity outcome evidence is not a direct source');
-  if(n.evidenceIds.some(id=>['opportunity_outcome_example','opportunity_event_link'].includes(evidenceById.get(id)?.type)&&!(evidenceById.get(id)?.links||[]).some(link=>link.symbol===n.symbol)))throw Error('Opportunity evidence does not link to this instrument');
-  if(n.priceBias!==undefined&&!['bullish','bearish','neutral','not_enough_evidence'].includes(n.priceBias))throw Error('Invalid price bias');if(n.horizon!==undefined&&!['intraday','1d','1w','1m','unspecified'].includes(n.horizon))throw Error('Invalid forecast horizon');seen.add(n.symbol);return {symbol:n.symbol,assessment:clean(n.assessment,1000),priceBias:n.priceBias||'not_enough_evidence',horizon:n.horizon||'unspecified',evidenceIds:[...new Set(n.evidenceIds)],risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
+  if(!symbols.includes(n.symbol)||seen.has(n.symbol)||typeof n.assessment!=='string'||n.assessment.length>1000||/https?:\\/\\//i.test(n.assessment)||!Array.isArray(n.evidenceIds)||!Array.isArray(n.risks)||!Array.isArray(n.unknowns))throw Error('Invalid AI stock assessment');
+  const originalIds=[...new Set(n.evidenceIds.filter(id=>typeof id==='string'))];
+  const validIds=originalIds.filter(id=>{
+   const source=evidenceById.get(id);if(!source)return false;
+   if(source.symbol&&source.symbol!==n.symbol)return false;
+   if(source.type==='opportunity_outcome_summary'&&source.symbol!==n.symbol)return false;
+   if(['opportunity_outcome_example','opportunity_event_link'].includes(source.type)&&!(source.links||[]).some(link=>link.symbol===n.symbol))return false;
+   return true;
+  });
+  const sourceWarnings=originalIds.filter(id=>!validIds.includes(id)).slice(0,8),unsupported=sourceWarnings.length>0||validIds.length===0;
+  seen.add(n.symbol);
+  return {symbol:n.symbol,assessment:clean(unsupported?'Some AI source references could not be verified; no directional conclusion is accepted.':n.assessment,1000),priceBias:unsupported?'not_enough_evidence':(n.priceBias||'not_enough_evidence'),horizon:n.horizon||'unspecified',evidenceIds:validIds.length?validIds:['memory'],...(sourceWarnings.length?{sourceWarnings}:{}),risks:n.risks.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250)),unknowns:n.unknowns.filter(x=>typeof x==='string').slice(0,4).map(x=>clean(x,250))};
  });
+
  const missing=symbols.filter(symbol=>!seen.has(symbol));
  for(const symbol of missing)stocks.push({symbol,assessment:'The AI did not return a complete assessment; current evidence is insufficient for a directional view.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['memory'],risks:[],unknowns:['No complete AI assessment was returned for this instrument.']});
  const summary=clean(value.summary,1600);
