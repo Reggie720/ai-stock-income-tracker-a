@@ -50,9 +50,10 @@ const COMMON_FIELDS = [
   'Place of Performance State Code', 'Place of Performance Zip5', 'Recipient UEI'
 ];
 const AWARD_FAMILIES = [
-  { name: 'contracts_and_idvs', codes: ['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'], fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','NAICS','PSC'] },
-  { name: 'grants_and_assistance', codes: ['02','03','04','05','06','09','10','11','-1'], fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','Award Type','CFDA Number','SAI Number'] },
-  { name: 'loans', codes: ['07','08'], fields: [...COMMON_FIELDS,'Issued Date','Loan Value','Subsidy Cost','SAI Number','CFDA Number'] }
+  { name: 'contracts', codes: ['A','B','C','D'], sort: 'Award Amount', fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','NAICS','PSC'] },
+  { name: 'idvs', codes: ['IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'], sort: 'Award Amount', fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','Last Date to Order','NAICS','PSC'] },
+  { name: 'grants_and_assistance', codes: ['02','03','04','05','06','09','10','11','-1'], sort: 'Award Amount', fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','Award Type','CFDA Number','SAI Number'] },
+  { name: 'loans', codes: ['07','08'], sort: 'Loan Value', fields: [...COMMON_FIELDS,'Issued Date','Loan Value','Subsidy Cost','SAI Number','CFDA Number'] }
 ];
 const clean = (value, max = 260) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f]/g, ' ').replace(/\\u000[0-9a-f]/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -86,7 +87,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
               fields: family.fields,
               limit: 3,
               page: 1,
-              sort: 'Award Amount',
+              sort: family.sort,
               order: 'desc',
               subawards: false
             }),
