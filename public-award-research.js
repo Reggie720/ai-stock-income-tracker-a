@@ -231,6 +231,8 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         const itemName = clean(lot?.ItemName, 120), description = clean(lot?.LotDescript || (Array.isArray(lot?.LotInfo) ? lot.LotInfo.map(info => info?.LotDescript).filter(Boolean).join(' ') : ''), 160);
         const key = saleNo && lotNo ? saleNo + '-' + lotNo : itemName + '|' + description;
         if (!key || seenLots.has(key) || (!itemName && !description)) continue;
+        const context = [itemName, description, lot?.AgencyName, lot?.BureauName].filter(Boolean).join(' ');
+        if (!/vehicle|fleet|truck|bus|tractor|construction|heavy equipment|machinery|generator|computer|server|network|radio|camera|medical|laboratory|aircraft|vessel|ship|water|pump|transformer|battery|solar|industrial|office equipment/i.test(context)) continue;
         seenLots.add(key);
         const detailUrl = safeArticleUrl(lot?.ItemDescURL);
         auctionEvidence.push({
@@ -239,6 +241,8 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
           source: 'GSA Auctions public listings API',
           url: detailUrl || 'https://www.gsaauctions.gov/',
           asOf: clean(lot?.AucStartDt, 20) || endDate,
+          startDate: clean(lot?.AucStartDt, 20), endDate: clean(lot?.AucEndDt, 20),
+          biddersCount: Number.isFinite(Number(lot?.BiddersCount)) ? Number(lot.BiddersCount) : null,
           saleNo, lotNo, itemName, description,
           agency: clean(lot?.AgencyName || lot?.BureauName, 100),
           status: clean(lot?.AuctionStatus, 8),
