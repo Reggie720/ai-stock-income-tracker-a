@@ -25,6 +25,33 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   const awardCalls=calls.filter(call => call.url.includes('api.usaspending.gov'));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('A')&&call.body.fields.includes('End Date')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('IDV_A')&&call.body.fields.includes('Last Date to Order')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('02')&&call.body.fields.includes('Award Type')));assert.ok(awardCalls.some(call=>call.body.filters.award_type_codes.includes('07')&&call.body.fields.includes('Loan Value')));
 });
 
+
+test('GSA auction feed parses official results and LotInfo into research-only evidence', async () => {
+  const request = async (url) => ({
+    ok: true,
+    status: 200,
+    json: async () => {
+      if (String(url).includes('gsaauctions')) return { results: [{
+        SaleNo: '31QSCI27001', LotNo: 1, ItemName: 'Government surplus patrol vehicle',
+        LotInfo: [{ LotSequence: 1, LotDescript: 'Ford Police Interceptor utility vehicle' }],
+        AgencyName: 'Department of Justice', AuctionStatus: 'A', PropertyState: 'AZ',
+        Reserve: 2500, HighBidAmount: '3100', AucStartDt: '2026-12-15',
+        ItemDescURL: 'https://www.gsaauctions.gov/auctions/preview/383502'
+      }] };
+      if (String(url).includes('gdeltproject.org')) return { articles: [] };
+      return { results: [] };
+    }
+  });
+  const report = await createPublicAwardCollector({ request, newsDelayMs: 0 })({ now: Date.parse('2026-12-15T12:00:00Z') });
+  assert.equal(report.auctionCount, 1);
+  const lot = report.evidence.find(x => x.type === 'government_auction_signal');
+  assert.equal(lot.saleNo, '31QSCI27001');
+  assert.equal(lot.itemName, 'Government surplus patrol vehicle');
+  assert.equal(lot.description, 'Ford Police Interceptor utility vehicle');
+  assert.equal(lot.highBid, 3100);
+  assert.equal(lot.agency, 'Department of Justice');
+});
+
 test('public award collector deduplicates awards and sanitizes source data', async () => {
   const request = async (_url, options) => {
     if (String(_url).includes('gdeltproject.org')) return { ok: true, json: async () => ({ articles: [] }) };
