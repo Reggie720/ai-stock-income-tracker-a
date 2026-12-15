@@ -268,7 +268,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       successfulQueries: sourceStatus.filter(x => x.status === 'available').length,
       awardCount: awardEvidence.length,
       newsCount: newsEvidence.length,
-      auctionCount: auctionEvidence.length,\n      auctionCount: auctionEvidence.length,
+      auctionCount: auctionEvidence.length,
       period: { startDate, endDate },
       newsPeriod: '7d',
       newsSlot
