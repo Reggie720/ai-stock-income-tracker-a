@@ -1,4 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
 import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive} from './learning-lab.js';
 import {createResearchCollector,validateResearchNote,safeSourceUrl} from './learning-research.js';
@@ -129,4 +131,11 @@ test('research collector receives the complete saved sheet archive for each cove
  const archive=[{symbol:'O',sheets:82,history:Array.from({length:82},(_,i)=>({day:'2026-11-'+String(1+(i%28)).padStart(2,'0'),assessment:'Historical sheet '+i,priceBias:'not_enough_evidence'}))}];
  const report=await collector({feed:{stocks:[]},memory:{historicalSheetArchive:archive,reports:[],stockMemory:{},prospectiveForecasts:0,completedForecasts:0,trainingWindow:{},activeVersion:null,tradeResults:null},day:'2026-12-14',now:time,symbols:['O']});
  const item=report.evidence.find(x=>x.id==='O-archive');assert.equal(item.sheetCount,82);assert.equal(item.history.length,82);assert.equal(report.aiStatus,'unavailable');assert.equal(calls.length,2);
+});
+
+test('learning store verifies the original signature before adding defaults to older memory rows',async()=>{
+ const secret='test-learning-ledger-secret-at-least-32-bytes';const data=emptyLab();delete data.timingObservations;delete data.timingStats;delete data.marketTiming;
+ const version=1,integrity=createHmac('sha256',secret).update('learning-lab\\n'+version+'\\n'+canonical(data)).digest('hex');
+ const store=createLearningStore(()=>({url:'https://example.supabase.co/rest/v1/stock_tracker_state',key:'test'}),{key:()=>secret,request:async()=>({ok:true,json:async()=>[{version,data:{...data,integrity}}]})});
+ const row=await store.read();assert.deepEqual(row.data.timingObservations,[]);assert.equal(row.version,1);
 });
