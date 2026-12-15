@@ -9,7 +9,7 @@ test('timing board refuses weekly and monthly guesses when historical samples ar
  const s=b.stocks[0];assert.equal(s.weekly.status,'WAIT');assert.equal(s.monthly.status,'WAIT');assert.ok(s.monthly.reasons.some(x=>x.includes('21 daily sessions')));
 });
 test('weekly and monthly entries require measured pullback and a confirmed daily reversal',()=>{
- const rows=days('JEPI',25,60);rows.forEach((x,i)=>{if(i>=20)x.price=54-(i-20)*.5;});rows[22].price=51.6;rows[23].price=51.9;rows[24].price=52.2;
+ const rows=days('JEPI',25,60);rows.forEach((x,i)=>{if(i>=20)x.price=54-(i-20)*.5;});rows[22].price=51.6;rows[23].price=51.9;rows[24].price=52.2;rows[24].session_date='2026-12-14';rows[24].quote_at='2026-12-14T17:00:00Z';rows[24].session_date='2026-12-14';rows[24].quote_at='2026-12-14T17:00:00Z';
  const b=buildMarketTimingBoard({dailyHistory:rows,stocks:[stock('JEPI',52.2)],now});
  assert.equal(b.stocks[0].weekly.status,'WATCH_BUY');
  assert.equal(b.stocks[0].monthly.status,'WATCH_BUY');
