@@ -148,6 +148,16 @@ test('AI research validates only the active rotation batch, not the full watch u
  assert.deepEqual(allowed,expected);assert.equal(report.aiStatus,'ready');assert.equal(report.interpretation.stocks.length,expected.length);assert.equal(report.researchCoverage.symbolCount,30);
 });
 
+test('AI research marks omitted instruments insufficient instead of discarding the full report',()=>{
+ const evidence=[{id:'memory',type:'learning_memory'}];
+ const report=validateResearchNote({summary:'Partial analysis.',stocks:[{symbol:'AAA',assessment:'No directional signal.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['memory'],risks:[],unknowns:[]}]},evidence,['AAA','BBB']);
+ assert.equal(report.stocks.length,2);
+ assert.equal(report.stocks[1].symbol,'BBB');
+ assert.equal(report.stocks[1].priceBias,'not_enough_evidence');
+ assert.match(report.stocks[1].assessment,/did not return a complete assessment/);
+ assert.match(report.summary,/1 instrument/);
+});
+
 test('learning store verifies the original signature before adding defaults to older memory rows',async()=>{
  const secret='test-learning-ledger-secret-at-least-32-bytes';const data=emptyLab();delete data.timingObservations;delete data.timingStats;delete data.marketTiming;
  const version=1,integrity=createHmac('sha256',secret).update('learning-lab\n'+version+'\n'+canonical(data)).digest('hex');
