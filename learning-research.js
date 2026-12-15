@@ -47,7 +47,7 @@ export function buildOpportunitySignals(evidence=[],now=Date.now()){
   const sourceKey=item.type==='government_award_signal'?(item.awardId||[item.recipient,item.description,item.obligationDate].join('|'))
    :item.type==='government_auction_signal'?(item.saleNo&&item.lotNo?[item.saleNo,item.lotNo].join('|'):(item.noticeId||item.id||item.url)):(item.type==='sam_project_signal'?(item.noticeId||item.id):(item.articleUrl||item.url||item.headline));
   const id='opportunity-'+createHash('sha256').update(item.type+'|'+sourceKey).digest('hex').slice(0,24);
-  rows.push({id,sourceType:item.type,category,sourceAt:new Date(at).toISOString(),sourceId:String(item.awardId||item.noticeId||item.saleNo&&item.lotNo&&item.saleNo+'-'+item.lotNo||item.id||'').slice(0,120),title:clean(item.headline||item.itemName||item.description||item.theme||item.recipient||'Public-sector opportunity',220),recipient:clean(item.recipient,140),agency:clean(item.agency,120),theme:clean(item.theme,160),sourceUrl:safeSourceUrl(item.articleUrl||item.url),links:links.map(x=>({...x,baseline:null,outcomes:{}}))});
+  rows.push({id,sourceType:item.type,category,sourceAt:new Date(at).toISOString(),sourceId:String(item.awardId||item.noticeId||item.saleNo&&item.lotNo&&item.saleNo+'-'+item.lotNo||item.id||'').slice(0,120),title:clean(item.headline||item.itemName||item.description||item.theme||item.recipient||'Public-sector opportunity',220),recipient:clean(item.recipient,140),agency:clean(item.agency,120),theme:clean(item.theme,160),awardAmount:Number.isFinite(Number(item.awardAmount))?Number(item.awardAmount):null,sourceUrl:safeSourceUrl(item.articleUrl||item.url),links:links.map(x=>({...x,baseline:null,outcomes:{}}))});
  }
  return [...new Map(rows.map(x=>[x.id,x])).values()].slice(0,100);
 }
@@ -180,7 +180,15 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
   evidence.push(...opportunitySignals.map(event=>({id:event.id,type:'opportunity_event_link',category:event.category,sourceType:event.sourceType,sourceAt:event.sourceAt,title:event.title,recipient:event.recipient,agency:event.agency,links:event.links.map(link=>({symbol:link.symbol,linkType:link.linkType}))})));
   evidence.push(...opportunityOutcomeSummary.map((row,i)=>({id:'opportunity-outcome-summary-'+i,type:'opportunity_outcome_summary',...row})));
   evidence.push(...opportunityOutcomeExamples.map((row,i)=>({id:'opportunity-outcome-example-'+i,type:'opportunity_outcome_example',...row})));
-  const aiEvidence=evidence.map(item=>{
+  const aiTypes=new Set(['learning_memory','price','company_profile','news_headline','market_alert_symbol_summary','market_alert_learning_summary','opportunity_event_link','opportunity_outcome_summary','opportunity_outcome_example','prior_research_sheet','historical_research_archive_summary']);
+  const aiSource=evidence.filter(item=>{
+   if(!aiTypes.has(item.type))return false;
+   if(item.type==='learning_memory'||item.type==='market_alert_learning_summary')return true;
+   if(item.type==='opportunity_event_link'||item.type==='opportunity_outcome_example')return (item.links||[]).some(link=>coveredSymbols.includes(link.symbol));
+   if(item.type==='opportunity_outcome_summary')return coveredSymbols.includes(item.symbol);
+   return !item.symbol||coveredSymbols.includes(item.symbol);
+  });
+  const aiEvidence=aiSource.map(item=>{
    const base={id:item.id,type:item.type,...(item.symbol?{symbol:item.symbol}:{}),...(item.asOf?{asOf:item.asOf}:{})};
    if(item.type==='learning_memory')return {...base,facts:{prospectiveForecasts:item.facts?.prospectiveForecasts,completedForecasts:item.facts?.completedForecasts,trainingWindow:item.facts?.trainingWindow,activeVersion:item.facts?.activeVersion}};
    if(item.type==='company_profile')return {...base,name:item.name,industry:item.industry,exchange:item.exchange};
@@ -193,13 +201,20 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    if(item.type==='market_alert_outcome')return {...base,source:item.source,ruleVersion:item.ruleVersion,signal:item.signal,outcomes:item.outcomes,feedback:item.feedback};
    if(item.type==='market_alert_symbol_summary')return {...base,alertCount:item.alertCount,horizons:item.horizons};
    if(item.type==='market_alert_learning_summary')return {...base,summary:item.summary};
-   if(item.type==='opportunity_event_link')return {...base,category:item.category,sourceType:item.sourceType,sourceAt:item.sourceAt,title:item.title,recipient:item.recipient,agency:item.agency,links:item.links};
+   if(item.type==='opportunity_event_link')return {...base,category:item.category,sourceType:item.sourceType,sourceAt:item.sourceAt,title:item.title,recipient:item.recipient,agency:item.agency,awardAmount:item.awardAmount,sourceUrl:item.sourceUrl,links:item.links};
    if(item.type==='opportunity_outcome_summary')return {...base,category:item.category,symbol:item.symbol,linkType:item.linkType,eventCount:item.eventCount,horizons:item.horizons};
    if(item.type==='opportunity_outcome_example')return {...base,category:item.category,sourceType:item.sourceType,sourceAt:item.sourceAt,title:item.title,links:item.links};
    if(item.type==='prior_research_sheet')return {...base,day:item.day,previousAssessment:item.previousAssessment,previousRisks:item.previousRisks,previousUnknowns:item.previousUnknowns,priorQuote:item.priorQuote};
    if(item.type==='historical_research_archive_summary')return {...base,sheetCount:item.sheetCount,firstDay:item.firstDay,latestDay:item.latestDay,biasCounts:item.biasCounts,recentHistory:item.recentHistory};
    return base;
   });
+  const aiPriority={learning_memory:0,price:1,company_profile:2,news_headline:3,opportunity_event_link:4,opportunity_outcome_summary:5,opportunity_outcome_example:6,market_alert_learning_summary:7,market_alert_symbol_summary:8,prior_research_sheet:9,historical_research_archive_summary:10};
+  aiEvidence.sort((a,b)=>(aiPriority[a.type]??99)-(aiPriority[b.type]??99));
+  while(JSON.stringify(aiEvidence).length>12000){
+   const removeTypes=['historical_research_archive_summary','prior_research_sheet','market_alert_symbol_summary','news_headline','company_profile','price','opportunity_outcome_example'];
+   let index=-1;for(const type of removeTypes){index=aiEvidence.findLastIndex(item=>item.type===type);if(index>=0)break;}
+   if(index<0)break;aiEvidence.splice(index,1);
+  }
   const {evidence:marketEvidence,...marketOpportunitySummary}=marketOpportunityResearch;
   const report={day,at:new Date(now).toISOString(),aiStatus:'unavailable',evidence,opportunitySignals,opportunityOutcomeUpdates:opportunityOutcomeScan.updates,opportunityOutcomeScan:{status:opportunityOutcomeScan.status,checkedSymbols:opportunityOutcomeScan.checkedSymbols},opportunityLastChecked:Object.fromEntries(opportunityOutcomeScan.status.map(x=>[x.symbol,new Date(now).toISOString()])),sourceStatus:rows,researchCoverage:{batchSize,batchIndex:(slot%batchCount)+1,batchCount,rotationHours:3,symbolCount:symbols.length},marketOpportunityResearch:marketOpportunitySummary,interpretation:null};
   if(!env.GROQ_API_KEY){report.aiError='AI provider key unavailable';return report;}
