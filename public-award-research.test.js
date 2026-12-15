@@ -34,7 +34,8 @@ test('public award collector deduplicates awards and sanitizes source data', asy
       json: async () => ({
         results: [{
           'Award ID': 'AWARD-1',
-          'Recipient Name': 'Example\\nRecipient',
+          'Recipient Name': 'Example\
+Recipient',
           'Awarding Agency': 'Agency',
           'Award Amount': '1250000',
           'Total Outlays': '250000',
