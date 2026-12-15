@@ -43,7 +43,9 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
    const quote=feed?.stocks?.find(s=>s.symbol===symbol);
    if(quote&&Number.isFinite(quote.quote)&&quote.quote>0&&Number.isFinite(Date.parse(quote.quoteAt))&&Date.parse(quote.quoteAt)<=now)evidence.push({id:symbol+'-quote',symbol,type:'price',source:'Finnhub sampled quote',url:'https://finnhub.io/docs/api/quote',asOf:quote.quoteAt,price:quote.quote,stale:now-Date.parse(quote.quoteAt)>300000});
   }
-  const rows=await Promise.all(symbols.map(async symbol=>{
+  const rows=[];
+  for(let offset=0;offset<symbols.length;offset+=6){
+   const batchRows=await Promise.all(symbols.slice(offset,offset+6).map(async symbol=>{
    if(!activeSymbols.has(symbol))return {symbol,profileStatus:'deferred to rotating research batch',newsStatus:'deferred to rotating research batch'};
    const [profile,news]=await Promise.allSettled([provider('stock/profile2',{symbol}),provider('company-news',{symbol,from,to:day})]);
    let profileStatus='unavailable',newsStatus='unavailable';
@@ -59,7 +61,9 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
     if(!n)newsStatus='no relevant headlines';
    }
    return {symbol,profileStatus,newsStatus};
-  }));
+   }));
+   rows.push(...batchRows);
+  }
   const awardSlot=Math.floor(now/(3*60*60*1000));
   let marketOpportunityResearch={source:'USAspending.gov',newsSource:'GDELT DOC 2.0',requestedThemes:0,successfulThemes:0,awardCount:0,newsCount:0,sourceStatus:[],newsSourceStatus:[],period:null,slot:awardSlot,evidence:[]};
   const cachedMarketOpportunity=(memory?.reports||[]).find(r=>r?.marketOpportunityResearch?.slot===awardSlot&&Array.isArray(r.marketOpportunityResearch.sourceStatus)&&Array.isArray(r.evidence));
