@@ -53,3 +53,15 @@ test('open bot positions get a profitable exit watch or a separate risk review, 
  const loss=buildMarketTimingBoard({dailyHistory:days('JEPI',25,50),stocks:[stock('JEPI',40)],positions:{'JEPI-USD':{quantity:'0.02',costCents:'100'}},now});
  assert.equal(loss.stocks[0].exit.status,'RISK_REVIEW');assert.equal(loss.counts.sell,0);
 });
+
+test('fast paper signals are scored at 60 minutes only after a later intraday quote arrives',()=>{
+ const created=now-60*60000;const prior={timingObservations:[{id:'2026-12-14:JEPI:fast',symbol:'JEPI',timeframe:'fast',day:'2026-12-14',createdAt:new Date(created).toISOString(),entryPrice:50,signal:'WATCH_BUY',status:'observing',outcomes:{}}]};
+ const f={monitor:{enabled:false},stocks:[{...stock('JEPI',51),history:[{at:new Date(now-5*60000).toISOString(),price:51}]}],dailyHistory:[]};
+ const result=advanceTimingLearning(prior,f,now);assert.equal(result.observations[0].outcomes['60m'].returnPct,2);assert.equal(result.stats.fast.horizons['60m'].winRate,1);
+});
+test('profitable exit watches learn whether price fell after the paper exit point',()=>{
+ const rows=days('JEPI',75,60);rows.forEach((x,i)=>{if(i>=35)x.price=55-(i-35)*.1;});
+ const futureNow=Date.parse('2027-02-01T18:00:00Z');const prior={timingObservations:[{id:'2026-12-14:JEPI:exit',symbol:'JEPI',timeframe:'exit',day:'2026-12-14',createdAt:'2026-12-14T18:00:00Z',entryPrice:60,signal:'WATCH_SELL',status:'observing',outcomes:{}}]};
+ const f={monitor:{enabled:false},stocks:[{...stock('JEPI',52),quoteAt:new Date(futureNow).toISOString()}],dailyHistory:rows.map(x=>({...x,quote_at:new Date(Date.parse(x.quote_at)+3600000).toISOString()}))};
+ const result=advanceTimingLearning(prior,f,futureNow);assert.equal(result.observations[0].outcomes['1d'].directionCorrect,true);assert.equal(result.stats.exit.horizons['5d'].winRate,1);
+});
