@@ -57,5 +57,6 @@ test('public award collector records unavailable themes without inventing awards
   assert.equal(report.awardCount, 0);
   assert.equal(report.successfulThemes, 0);
   assert.equal(report.sourceStatus.length, PUBLIC_AWARD_THEMES.length);
-  assert.ok(report.sourceStatus.every(x => x.status === 'unavailable'));
+  assert.ok(report.sourceStatus.every(x => x.status === 'unavailable' && x.errorType === 'Error' && x.errorMessage === 'network down'));
+  assert.ok(report.newsSourceStatus.every(x => x.status === 'unavailable' && x.errorType === 'Error' && x.errorMessage === 'network down'));
 });
