@@ -60,7 +60,7 @@ const amount = value => {
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-export function createPublicAwardCollector({ request = fetch, newsDelayMs = 5200 } = {}) {
+export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200 } = {}) {
   return async function collectPublicAwards({ now = Date.now() } = {}) {
     const endDate = new Date(now).toISOString().slice(0, 10);
     const startDate = new Date(now - 365 * 86400000).toISOString().slice(0, 10);
@@ -162,7 +162,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 5200
         url.searchParams.set('timespan', '7d');
         url.searchParams.set('maxrecords', '3');
         url.searchParams.set('sort', 'DateDesc');
-        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(7000) });
+        const response = await request(url.href, { redirect: 'error', signal: AbortSignal.timeout(5000) });
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const payload = await response.json();
         const articles = Array.isArray(payload?.articles) ? payload.articles : [];
