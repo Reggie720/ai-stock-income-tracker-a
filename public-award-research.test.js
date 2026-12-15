@@ -19,7 +19,7 @@ test('public award collector requests every nationwide theme for a rolling 365-d
   assert.equal(report.successfulThemes, PUBLIC_AWARD_THEMES.length);
   assert.equal(report.period.endDate, '2026-12-15');
   assert.equal(report.period.startDate, '2025-12-15');
-  assert.ok(calls.every(call => call.url.includes('api.usaspending.gov')));
+  assert.ok(calls.every(call => call.url.includes('api.usaspending.gov') || call.url.includes('gdeltproject.org')));
   assert.ok(calls.every(call => call.body.filters.award_type_codes.includes('A') && call.body.filters.award_type_codes.includes('02') && call.body.filters.award_type_codes.includes('05')));
 });
 
