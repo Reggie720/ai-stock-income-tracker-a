@@ -44,7 +44,13 @@ export const PUBLIC_NEWS_THEMES = [
   '(wildfire OR "disaster resilience" OR "emergency response") sourcelang:english',
   '(cybersecurity OR ransomware OR "data breach") sourcelang:english',
   '(logistics OR shipping OR "supply chain" OR warehouse) sourcelang:english',
-  '("copper" OR "rare earth" OR steel OR "critical minerals") sourcelang:english'
+  '("copper" OR "rare earth" OR steel OR "critical minerals") sourcelang:english',
+  '("police station" OR sheriff OR "law enforcement facility") sourcelang:english',
+  '("police vehicle" OR patrol car OR "public safety fleet") sourcelang:english',
+  '("body camera" OR dispatch OR "public safety communications" OR radio) sourcelang:english',
+  '(prison OR jail OR detention OR correctional facility construction) sourcelang:english',
+  '(courthouse OR municipal building OR government facility construction) sourcelang:english',
+  '(government fleet OR surplus equipment OR heavy equipment auction) sourcelang:english'
 ];
 
 const API = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
@@ -204,10 +210,54 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       }
       newsSourceStatus.push({ theme: group.theme, status: group.status, returned, ...(group.httpStatus ? { httpStatus: group.httpStatus } : {}), ...(group.errorType ? { errorType: group.errorType } : {}), ...(group.errorMessage ? { errorMessage: group.errorMessage } : {}) });
     }
+    // GSA surplus auctions are a separate equipment-market signal, not a contract award.
+    let auctionSourceStatus = { status: 'unavailable', returned: 0 };
+    const auctionEvidence = [];
+    try {
+      const auctionUrl = new URL('https://api.gsa.gov/assets/gsaauctions/v2/auctions');
+      auctionUrl.searchParams.set('api_key', process.env.GSA_AUCTIONS_API_KEY || 'DEMO_KEY');
+      auctionUrl.searchParams.set('format', 'JSON');
+      const auctionResponse = await request(auctionUrl.href, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+      if (!auctionResponse.ok) throw new Error('HTTP ' + auctionResponse.status);
+      const auctionPayload = await auctionResponse.json();
+      const auctionRows = Array.isArray(auctionPayload) ? auctionPayload
+        : Array.isArray(auctionPayload?.Auctions) ? auctionPayload.Auctions
+        : Array.isArray(auctionPayload?.auctions) ? auctionPayload.auctions
+        : Array.isArray(auctionPayload?.data) ? auctionPayload.data : [];
+      const seenLots = new Set();
+      for (const lot of auctionRows) {
+        const saleNo = clean(lot?.SaleNo, 30), lotNo = clean(String(lot?.LotNo ?? ''), 12);
+        const itemName = clean(lot?.ItemName, 120), description = clean(lot?.LotDescript, 160);
+        const key = saleNo && lotNo ? saleNo + '-' + lotNo : itemName + '|' + description;
+        if (!key || seenLots.has(key) || (!itemName && !description)) continue;
+        seenLots.add(key);
+        const detailUrl = safeArticleUrl(lot?.ItemDescURL);
+        auctionEvidence.push({
+          id: 'market-auction-' + (auctionEvidence.length + 1),
+          type: 'government_auction_signal',
+          source: 'GSA Auctions public listings API',
+          url: detailUrl || 'https://www.gsaauctions.gov/',
+          asOf: clean(lot?.AucStartDt, 20) || endDate,
+          saleNo, lotNo, itemName, description,
+          agency: clean(lot?.AgencyName || lot?.BureauName, 100),
+          status: clean(lot?.AuctionStatus, 8),
+          state: clean(lot?.PropertyState || lot?.LocationST, 8),
+          reserve: amount(lot?.Reserve),
+          highBid: amount(lot?.HighBidAmount)
+        });
+        if (auctionEvidence.length >= 24) break;
+      }
+      auctionSourceStatus = { status: 'available', returned: auctionEvidence.length };
+    } catch (error) {
+      auctionSourceStatus = { status: 'unavailable', returned: 0, errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned' };
+    }
+
     return {
       schemaVersion: 3,
       source: 'USAspending.gov',
       newsSource: 'GDELT DOC 2.0',
+      auctionSource: 'GSA Auctions public listings API',
+      auctionSourceStatus,
       sourceStatus,
       newsSourceStatus,
       selectedNewsThemes: selectedNewsThemes.length,
@@ -217,7 +267,8 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
       requestedQueries: PUBLIC_AWARD_THEMES.length * AWARD_FAMILIES.length,
       successfulQueries: sourceStatus.filter(x => x.status === 'available').length,
       awardCount: awardEvidence.length,
-      newsCount: newsEvidence.length,\n      auctionCount: auctionEvidence.length,
+      newsCount: newsEvidence.length,
+      auctionCount: auctionEvidence.length,\n      auctionCount: auctionEvidence.length,
       period: { startDate, endDate },
       newsPeriod: '7d',
       newsSlot
