@@ -3,7 +3,7 @@ import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
 import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness} from './learning-lab.js';
-import {createResearchCollector,validateResearchNote,safeSourceUrl} from './learning-research.js';
+import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
 function stock(symbol='O',end=time,base=50){const history=Array.from({length:13},(_,i)=>({at:new Date(end-(12-i)*5*60000).toISOString(),price:base+i*.01}));return {symbol,quote:history.at(-1).price,quoteAt:history.at(-1).at,history,pattern:{qualifies:true}};}
@@ -170,4 +170,23 @@ test('timing evidence gates require enough scored samples and sessions but never
  const stats={fast:{horizons:{'60m':{winRate:.6,averageReturnPct:.4}}},weekly:{horizons:{'5d':{winRate:.6,averageReturnPct:1}}},monthly:{horizons:{'20d':{winRate:.58,averageReturnPct:2}}},exit:{horizons:{'1d':{winRate:.6,averageReturnPct:-.5}}}};
  const ready=timingReadiness(observations,stats);for(const frame of ['fast','weekly','monthly','exit']){assert.equal(ready[frame].evidenceReady,true);assert.equal(ready[frame].liveEligible,false);}
  const insufficient=timingReadiness(observations.slice(0,10),stats);assert.equal(insufficient.fast.evidenceReady,false);
+});
+
+test('pushed hourly research alerts and their later outcomes become sourced AI learning evidence',()=>{
+ const now=Date.parse('2026-12-15T18:00:00Z');
+ const rows=marketAlertEvidence({alertLearning:[
+  {id:826,symbol:'URI',createdAt:'2026-12-15T16:36:00Z',rule_version:1,metrics:{gain_percent:.997,max_pullback_percent:.364,up_fraction:.667,samples:13,quote_at:'2026-12-15T16:34:45Z',last_price:1030.51},outcomes:[
+   {horizonMinutes:15,status:'observed',quoteAt:'2026-12-15T16:54:06Z',price:1038.09,returnPercent:.735558},
+   {horizonMinutes:30,status:'observed',quoteAt:'2026-12-15T17:09:34Z',price:1036.81,returnPercent:.611348},
+   {horizonMinutes:60,status:'observed',quoteAt:'2026-12-15T17:39:42Z',price:1032.37,returnPercent:.180493}
+  ],feedback:'useful'},
+  {id:827,symbol:'URI',createdAt:'2026-12-15T19:00:00Z',metrics:{},outcomes:[]},
+  {id:828,symbol:'AAPL',createdAt:'2026-12-15T16:36:00Z',metrics:{},outcomes:[]}
+ ],alertLearningSummary:{mode:'Bounded automatic rule learning',real_alerts:271,outcomes:[{horizon_minutes:60,observed:197}]}},['URI'],now);
+ const uri=rows.find(x=>x.id==='market-alert-826');
+ assert.ok(uri);assert.equal(uri.signal.entryPrice,1030.51);assert.equal(uri.outcomes.length,3);assert.equal(uri.outcomes[2].returnPercent,.180493);assert.equal(uri.feedback,'useful');
+ assert.equal(rows.some(x=>x.id==='market-alert-827'),false);assert.equal(rows.some(x=>x.id==='market-alert-828'),false);
+ const note={summary:'URI alert outcomes were positive at all three measured horizons.',stocks:[{symbol:'URI',assessment:'The saved alert had positive observed quote changes at 15, 30 and 60 minutes.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-826'],risks:[],unknowns:[]}]};
+ assert.ok(validateResearchNote(note,rows,['URI']));
+ assert.throws(()=>validateResearchNote({...note,stocks:[{...note.stocks[0],evidenceIds:['market-alert-999']}]},rows,['URI']));
 });
