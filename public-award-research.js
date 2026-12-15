@@ -61,12 +61,12 @@ const COMMON_FIELDS = [
   'Description', 'Base Obligation Date', 'Last Modified Date',
   'Place of Performance State Code', 'Place of Performance Zip5', 'Recipient UEI'
 ];
-const AWARD_FAMILIES = [
-  { name: 'contracts', codes: ['A','B','C','D'], sort: 'Award Amount', fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','NAICS','PSC'] },
-  { name: 'idvs', codes: ['IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'], sort: 'Award Amount', fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','Last Date to Order','NAICS','PSC'] },
-  { name: 'grants_and_assistance', codes: ['02','03','04','05','06','09','10','11','-1'], sort: 'Award Amount', fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','Award Type','CFDA Number','SAI Number'] },
-  { name: 'loans', codes: ['07','08'], sort: 'Loan Value', fields: [...COMMON_FIELDS,'Issued Date','Loan Value','Subsidy Cost','SAI Number','CFDA Number'] }
-];
+const AWARD_FAMILIES = [{
+  name: 'contracts_and_idvs',
+  codes: ['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'],
+  sort: 'Award Amount',
+  fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','Last Date to Order','NAICS','PSC','Award Type','CFDA Number']
+}];
 const clean = (value, max = 260) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f]/g, ' ').replace(/\\u000[0-9a-f]/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
   : null;
@@ -83,8 +83,8 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     const startDate = new Date(now - 365 * 86400000).toISOString().slice(0, 10);
     const results = [];
     const sourceStatus = [];
-    for (let i = 0; i < PUBLIC_AWARD_THEMES.length; i += 6) {
-      const batch = PUBLIC_AWARD_THEMES.slice(i, i + 6);
+    for (let i = 0; i < PUBLIC_AWARD_THEMES.length; i += 3) {
+      const batch = PUBLIC_AWARD_THEMES.slice(i, i + 3);
       const batchResults = await Promise.all(batch.flatMap(theme => AWARD_FAMILIES.map(async family => {
         try {
           const response = await request(API, {
@@ -97,7 +97,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
                 award_type_codes: family.codes
               },
               fields: family.fields,
-              limit: 3,
+              limit: 2,
               page: 1,
               sort: family.sort,
               order: 'desc',
@@ -161,9 +161,9 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
           asOf: row.modifiedDate || row.obligationDate || endDate,
           ...row
         });
-        if (evidence.length >= 36) break;
+        if (evidence.length >= 48) break;
       }
-      if (evidence.length >= 36) break;
+      if (evidence.length >= 48) break;
     }
     const awardEvidence = evidence.slice();
     const newsEvidence = [];
