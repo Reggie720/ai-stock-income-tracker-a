@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
-import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive} from './learning-lab.js';
+import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness} from './learning-lab.js';
 import {createResearchCollector,validateResearchNote,safeSourceUrl} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
@@ -138,4 +138,11 @@ test('learning store verifies the original signature before adding defaults to o
  const version=1,integrity=createHmac('sha256',secret).update('learning-lab\n'+version+'\n'+canonical(data)).digest('hex');
  const store=createLearningStore(()=>({url:'https://example.supabase.co/rest/v1/stock_tracker_state',key:'test'}),{key:()=>secret,request:async()=>({ok:true,json:async()=>[{version,data:{...data,integrity}}]})});
  const row=await store.read();assert.deepEqual(row.data.timingObservations,[]);assert.equal(row.version,1);
+});
+
+test('timing evidence gates require enough scored samples and sessions but never unlock live orders alone',()=>{
+ const observations=[];for(const frame of ['fast','weekly','monthly','exit']){const count=frame==='fast'?100:50,sessions=frame==='fast'?20:frame==='weekly'?30:frame==='monthly'?60:20,horizon=frame==='fast'?'60m':frame==='weekly'?'5d':frame==='monthly'?'20d':'1d';for(let i=0;i<count;i++)observations.push({timeframe:frame,day:frame+'-'+(i%sessions),outcomes:{[horizon]:{}}});}
+ const stats={fast:{horizons:{'60m':{winRate:.6,averageReturnPct:.4}}},weekly:{horizons:{'5d':{winRate:.6,averageReturnPct:1}}},monthly:{horizons:{'20d':{winRate:.58,averageReturnPct:2}}},exit:{horizons:{'1d':{winRate:.6,averageReturnPct:-.5}}}};
+ const ready=timingReadiness(observations,stats);for(const frame of ['fast','weekly','monthly','exit']){assert.equal(ready[frame].evidenceReady,true);assert.equal(ready[frame].liveEligible,false);}
+ const insufficient=timingReadiness(observations.slice(0,10),stats);assert.equal(insufficient.fast.evidenceReady,false);
 });
