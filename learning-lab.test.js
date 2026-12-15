@@ -1,3 +1,4 @@
+import {gunzipSync} from 'node:zlib';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
@@ -252,7 +253,7 @@ test('stored research reports preserve full evidence in a compressed archive whi
  ];
  const compact=compactStoredReport({day:'2026-12-15',evidence,opportunitySignals:[{id:'opportunity-link'}],opportunityOutcomeUpdates:[{eventId:'x'}]});
  assert.equal(compact.evidenceCompacted,true);assert.ok(compact.evidence.length<evidence.length);assert.ok(compact.evidence.some(x=>x.id==='O-quote'));assert.ok(compact.evidence.some(x=>x.id==='opportunity-link'));assert.equal(compact.opportunitySignals,undefined);assert.equal(compact.opportunityOutcomeUpdates,undefined);
- const restored=JSON.parse(Buffer.from(compact.evidenceArchive.data,'base64').toString('binary').length? (awaitImportGunzip(compact.evidenceArchive.data)):'[]');
+ const restored=JSON.parse(gunzipSync(Buffer.from(compact.evidenceArchive.data,'base64')).toString('utf8'));
  assert.deepEqual(restored,evidence);
 });
 test('learning tick persists new opportunity events and later price outcomes in its existing signed state',async()=>{
