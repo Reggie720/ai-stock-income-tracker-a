@@ -255,8 +255,8 @@ test('AI receives compact ticker-specific opportunity outcome evidence without u
 test('global project outcome evidence is stratified by category and link type and cannot predict one ticker alone',()=>{
  const global=summarizeOpportunityLearningGlobal([{id:'a',category:'corrections',links:[{symbol:'CXW',linkType:'direct_recipient',outcomes:{'1d':{status:'observed',returnPct:2}}},{symbol:'GEO',linkType:'sector_proxy',outcomes:{'1d':{status:'observed',returnPct:-1}}}]}],time);
  assert.equal(global.type,'opportunity_outcome_global_summary');assert.equal(global.summary.eventCount,1);assert.equal(global.summary.linkCount,2);assert.equal(global.summary.observations,2);assert.equal(global.summary.categories.length,2);
- const note={summary:'A broad public-project pattern was observed.',stocks:[{symbol:'AAA',assessment:'The global sample suggests a positive pattern.',priceBias:'bullish',horizon:'1w',evidenceIds:[global.id],risks:[],unknowns:[]}]};
- const checked=validateResearchNote(note,[global],['AAA']);assert.equal(checked.stocks[0].priceBias,'not_enough_evidence');assert.equal(checked.stocks[0].evidenceIds[0],global.id);
+ const note={summary:'A broad public-project pattern was observed.',stocks:[{symbol:'AAA',assessment:'The global sample suggests a positive pattern.',priceBias:'bullish',horizon:'1w',evidenceIds:[global.id]}]};
+ const checked=validateResearchNote(note,[global],['AAA']);assert.equal(checked.stocks[0].priceBias,'not_enough_evidence');assert.equal(checked.stocks[0].evidenceIds[0],global.id);assert.deepEqual(checked.stocks[0].risks,[]);assert.deepEqual(checked.stocks[0].unknowns,[]);
 });
 test('stored research reports preserve full evidence in a compressed archive while keeping price and opportunity rows readable',()=>{
  const evidence=[
