@@ -207,7 +207,7 @@ test('learning tick persists new opportunity events and later price outcomes in 
   assert.ok(Array.isArray(memory.opportunityLearning));
   return {day:'2026-11-24',aiStatus:'ready',opportunitySignals:[event],opportunityOutcomeUpdates:[{eventId:event.id,symbol:'CXW',baseline:{sessionDate:'2026-11-24',price:100},outcomes:{'1d':{status:'observed',sessionDate:'2026-11-25',price:101,returnPct:1}}}],evidence:[],interpretation:{stocks:[]}};
  }});
- const result=await lab.tick({refreshResearch:true});assert.equal(result.status,'learning_updated');
+ const result=await lab.tick({refreshResearch:true});assert.equal(result.status,'learning_updated');assert.equal(result.reportStatus,'ready');
  const saved=db.peek().data.opportunityLearning[0];assert.equal(saved.id,event.id);assert.equal(saved.links[0].baseline.price,100);assert.equal(saved.links[0].outcomes['1d'].returnPct,1);
  const view=await lab.read();assert.equal(view.opportunityLearning.eventsTracked,1);assert.equal(view.opportunityLearning.observedOutcomes['1d'],1);
 });
