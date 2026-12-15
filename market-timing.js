@@ -1,6 +1,6 @@
 import {session} from './trading-engine.js';
 
-const MINUTE=60000,DAY=86400000;
+const MINUTE=60000;
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const pct=(a,b)=>b>0?100*(a/b-1):null;
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
@@ -28,12 +28,12 @@ function intraday(stock,now){
  const span=(Date.parse(unique.at(-1).at)-Date.parse(unique[0].at))/MINUTE;
  if(span<30)return {ready:false,samples:unique.length,spanMinutes:span,reason:'Need at least 30 minutes of samples'};
  if(unique.slice(1).some((x,i)=>Date.parse(x.at)-Date.parse(unique[i].at)>10*MINUTE))return {ready:false,samples:unique.length,spanMinutes:span,reason:'Intraday data has gaps'};
- if(!finite(stock.quote)||!Number.isFinite(Date.parse(stock.quoteAt))||now-Date.parse(stock.quoteAt)>3*MINUTE)return {ready:false,samples:unique.length,spanMinutes:span,reason:'Current quote is stale'};
+ if(!finite(stock.quote)||!Number.isFinite(Date.parse(stock.quoteAt))||(Date.parse(stock.quoteAt)>now||now-Date.parse(stock.quoteAt)>3*MINUTE))return {ready:false,samples:unique.length,spanMinutes:span,reason:'Current quote is stale'};
  const prices=unique.map(x=>x.price),low=Math.min(...prices),high=Math.max(...prices),last=prices.at(-1),last3=prices.slice(-3);
  return {ready:true,samples:unique.length,spanMinutes:span,returnPct:pct(last,prices[0]),drawdownPct:pct(last,high),reboundPct:pct(last,low),lastThreeRising:last3[0]<last3[1]&&last3[1]<last3[2],lastThreeFalling:last3[0]>last3[1]&&last3[1]>last3[2],quoteAt:stock.quoteAt};
 }
 function evaluate(symbol,stock,dailyHistory,now){
- const daily=cleanDaily(dailyHistory,symbol,stock,now),prices=daily.map(x=>x.price),current=finite(stock?.quote)&&stock.quote>0&&Number.isFinite(Date.parse(stock.quoteAt))&&now-Date.parse(stock.quoteAt)<=3*MINUTE?stock.quote:prices.at(-1)??null;
+ const daily=cleanDaily(dailyHistory,symbol,stock,now),prices=daily.map(x=>x.price),current=finite(stock?.quote)&&stock.quote>0&&Number.isFinite(Date.parse(stock.quoteAt))&&Date.parse(stock.quoteAt)<=now&&now-Date.parse(stock.quoteAt)<=3*MINUTE?stock.quote:prices.at(-1)??null;
  const ready=!!current&&daily.length>0,fast=intraday(stock,now),rsi14=rsi(prices),ema5=ema(prices,5),ema10=ema(prices,10),ema20=ema(prices,20);
  const high5=prices.length>=5?Math.max(...prices.slice(-5)):null,high20=prices.length>=20?Math.max(...prices.slice(-20)):null;
  const weeklyDrawdown=high5&&current?pct(current,high5):null,monthlyDrawdown=high20&&current?pct(current,high20):null;
