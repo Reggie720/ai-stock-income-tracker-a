@@ -6,6 +6,7 @@ import {RESEARCH_SYMBOLS} from './company-research.js';
 import {createCoinbaseReader} from './coinbase-reader.js';
 import {savingsStatus, savingsIllustration} from './savings-rule.js';
 import {createTradingReadiness} from './trading-readiness.js';
+import {liveExecutionEnabled} from './trading-live-lock.js';
 import {TradingEngine, PLAN, units, activePlan} from './trading-engine.js';
 import {createEngineStore} from './engine-store.js';
 import {createExecutionBroker,createFeeScheduleVerifier} from './coinbase-execution.js';
@@ -761,12 +762,14 @@ const server=http.createServer(async(req,res)=>{
     try{return send(res,200,await engine().recoverReconciliation(input.orderId));}catch{return send(res,409,{error:'Reconciliation repair not applied; order, pause, funds and execution checks must match'});}finally{workerBusy=false;}
    }
    if(url.searchParams.get('schedule')==='one-dollar'){
+    if(!liveExecutionEnabled())return send(res,423,{error:'Live execution is locked; no purchase was scheduled.',ordersSubmitted:0});
     const input=await body(req,1024),proof=String(req.headers['x-stock-owner-signature']||'');
     if(!input||!/^([A-Z]+)-USD$/.test(input.productId||'')||!/^\d{4}-\d{2}-\d{2}$/.test(input.day||'')||!/^[a-z0-9-]{8,80}$/.test(input.authorizationId||'')||!/^[a-f0-9]{64}$/.test(proof))return send(res,401,{error:'Bound owner authorization required'});
     const signed=crypto.createHmac('sha256',secret).update([stamp,'schedule-one-dollar',input.productId,input.day,input.authorizationId].join('\n')).digest('hex');
     if(!crypto.timingSafeEqual(Buffer.from(signed,'hex'),Buffer.from(proof,'hex')))return send(res,401,{error:'Bound owner authorization required'});
     try{return send(res,200,await engine().scheduleEntry(input));}catch{return send(res,409,{error:'Scheduled purchase could not be verified or saved'});}
    }
+   if(!liveExecutionEnabled())return send(res,423,{status:'live_trading_locked',ordersSubmitted:0,message:'Live order execution is disabled while the new timing strategy is being validated.'});
    if(workerBusy)return send(res,202,{status:'busy'});
    workerBusy=true;try{return send(res,200,{status:url.searchParams.get('repair')==='fees'?await engine().recoverFeePause(verifyStockFees):await engine().tick()});}catch{return send(res,503,{error:'Trading worker stopped; account or ledger verification is required'});}finally{workerBusy=false;}
   }
@@ -800,6 +803,7 @@ const server=http.createServer(async(req,res)=>{
      ok:true,
      ai:!!process.env.GROQ_API_KEY,
      quotes:!!process.env.FINNHUB_API_KEY,
+     liveTradingEnabled:liveExecutionEnabled(),
      aiModel:process.env.GROQ_MODEL?.trim()||'llama-3.3-70b-versatile',
      revision:process.env.RENDER_GIT_COMMIT||null,
      mode:'password-protected single-user tracker',
@@ -823,14 +827,14 @@ const server=http.createServer(async(req,res)=>{
    if(url.pathname==='/api/savings'&&req.method==='GET'){
     try{
      const {data}=await engine().status();
-     if(data.portfolioId){const n=BigInt(data.reserveCents);return send(res,200,{...savingsStatus(),reserve:`${n/100n}.${String(n%100n).padStart(2,'0')}`,liveAllocationEnabled:data.mode==='active',automaticTrading:data.mode==='active',message:'This is the bot’s bookkeeping reserve. It has not been transferred to a bank or PayPal. Unsettled proceeds remain pending; no withdrawal amount is verified.'});}
+     if(data.portfolioId){const n=BigInt(data.reserveCents);return send(res,200,{...savingsStatus(),reserve:`${n/100n}.${String(n%100n).padStart(2,'0')}`,liveAllocationEnabled:data.mode==='active'&&liveExecutionEnabled(),automaticTrading:data.mode==='active'&&liveExecutionEnabled(),message:'This is the bot’s bookkeeping reserve. It has not been transferred to a bank or PayPal. Unsettled proceeds remain pending; no withdrawal amount is verified.'});}
     }catch{}
     return send(res,200,savingsStatus());
    }
 
    if(url.pathname==='/api/trading/readiness'&&req.method==='GET'){
     const result=structuredClone(await (tradingReadiness ||= createTradingReadiness())());
-    try{const {data}=await engine().status();result.automaticTrading=data.mode==='active';result.ordersEnabled=data.mode==='active';
+    try{const {data}=await engine().status();const live=liveExecutionEnabled();result.automaticTrading=data.mode==='active'&&live;result.ordersEnabled=data.mode==='active'&&live;if(!live&&!result.blockers.some(x=>x.code==='live_trading_locked'))result.blockers.push({code:'live_trading_locked',message:'Live execution is locked until the new timing strategy passes paper validation and a separately approved risk plan is enabled.'});
      if(data.approval?.version===PLAN.version){result.blockers=result.blockers.filter(x=>x.code!=='strategy_review_required');result.stockApproval='owner_confirmed_not_broker_verified';}
      if(data.portfolioId&&typeof result.spendableUsd==='string'&&units(result.spendableUsd)>=(BigInt(data.cashCents)+BigInt(data.reserveCents))*10n**16n)result.blockers=result.blockers.filter(x=>x.code!=='below_budget');
     }catch{result.blockers.push({code:'ledger_unavailable',message:'The durable trading ledger could not be verified. Start remains blocked.'});}
@@ -839,6 +843,7 @@ const server=http.createServer(async(req,res)=>{
 
    if(url.pathname==='/api/trading/start'&&req.method==='POST'){
     if(!ownerOrigin(req))return send(res,403,{error:'Same-origin owner action required'});
+    if(!liveExecutionEnabled())return send(res,423,{error:'Live execution remains locked until timing validation and a separately approved risk plan are complete.',automaticTrading:false,ordersEnabled:false});
     if(!process.env.COINBASE_WORKER_TOKEN||process.env.COINBASE_WORKER_TOKEN.length<32)return send(res,409,{error:'The trading scheduler is not configured',automaticTrading:false});
     try{return send(res,200,{state:await engine().start(await body(req,4096))});}
     catch{return send(res,409,{error:'Could not start: review the plan, verify the selected stock account and Trade permission, available USD, and durable ledger. No new orders were sent by this action.',automaticTrading:false});}
