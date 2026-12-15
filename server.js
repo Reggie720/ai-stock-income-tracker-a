@@ -15,7 +15,7 @@ import {createLearningStore} from './learning-store.js';
 import {createResearchCollector} from './learning-research.js';
 let researchLab,learningBusy=false;
 function withTimeout(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label)),ms);})]).finally(()=>clearTimeout(timer));}
-const learning=()=>researchLab ||= createLearningLab({store:createLearningStore(storageConfig),feed:()=>withTimeout(monitorFeed(),35000,'Monitoring feed timed out'),research:createResearchCollector(),tradeStatus:async()=> (await withTimeout(engine().status(),10000,'Broker status timed out')).data});
+const learning=()=>researchLab ||= createLearningLab({store:createLearningStore(storageConfig),feed:()=>withTimeout(monitorFeed(),25000,'Monitoring feed timed out'),research:createResearchCollector(),tradeStatus:async()=> (await withTimeout(engine().status(),8000,'Broker status timed out')).data});
 async function tradingFeed(){const feed=await monitorFeed();return {...feed,learnedRanking:await learning().ranking(feed)};}
 const verifyStockFees=createFeeScheduleVerifier();
 let tradingReadiness;
