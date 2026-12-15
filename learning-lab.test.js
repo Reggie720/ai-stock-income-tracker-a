@@ -185,6 +185,12 @@ test('government awards, prison and police projects, and auctions create direct 
  const auction=rows.find(x=>x.sourceId==='SALE-1-3');assert.equal(auction.category,'government_auction');assert.ok(auction.links.some(x=>x.symbol==='RBA'&&x.linkType==='sector_proxy'));
  assert.equal(new Set(rows.map(x=>x.id)).size,3);
 });
+
+test('recently modified government awards use their published update date and legal company recipient match',()=>{
+ const now=Date.parse('2026-12-15T18:00:00Z');
+ const rows=buildOpportunitySignals([{type:'government_award_signal',awardId:'47PM0525F0042',recipient:'HONEYWELL INTERNATIONAL INC.',description:'Battery energy storage system installation',obligationDate:'2025-01-17',asOf:'2026-08-18 17:07:10',url:'https://www.usaspending.gov/'}],now);
+ assert.equal(rows.length,1);assert.equal(rows[0].sourceAt,'2026-08-18T17:07:10.000Z');assert.equal(rows[0].links[0].symbol,'HON');assert.equal(rows[0].links[0].linkType,'direct_recipient');
+});
 test('opportunity outcomes score later 1, 5 and 20 session closes without calling them profits',async()=>{
  const start=Date.parse('2026-12-15T00:00:00Z'),times=Array.from({length:22},(_,i)=>Math.floor((start+i*86400000)/1000));
  const event={id:'opportunity-test',sourceAt:new Date(start).toISOString(),links:[{symbol:'AXON',linkType:'sector_proxy',baseline:null,outcomes:{}}]};
