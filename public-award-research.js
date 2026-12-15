@@ -44,11 +44,15 @@ export const PUBLIC_NEWS_THEMES = [
 const API = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const GDELT_API = 'https://api.gdeltproject.org/api/v2/doc/doc';
 const SOURCE = 'https://www.usaspending.gov/';
-const FIELDS = [
+const COMMON_FIELDS = [
   'Award ID', 'Recipient Name', 'Awarding Agency', 'Awarding Sub Agency',
-  'Award Amount', 'Total Outlays', 'Description', 'Base Obligation Date',
-  'Start Date', 'End Date', 'Last Modified Date',
+  'Description', 'Base Obligation Date', 'Last Modified Date',
   'Place of Performance State Code', 'Place of Performance Zip5', 'Recipient UEI'
+];
+const AWARD_FAMILIES = [
+  { name: 'contracts_and_idvs', codes: ['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'], fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','NAICS','PSC'] },
+  { name: 'grants_and_assistance', codes: ['02','03','04','05','06','09','10','11','-1'], fields: [...COMMON_FIELDS,'Award Amount','Total Outlays','Start Date','End Date','Award Type','CFDA Number','SAI Number'] },
+  { name: 'loans', codes: ['07','08'], fields: [...COMMON_FIELDS,'Issued Date','Loan Value','Subsidy Cost','SAI Number','CFDA Number'] }
 ];
 const clean = (value, max = 260) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f]/g, ' ').replace(/\\u000[0-9a-f]/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -68,7 +72,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     const sourceStatus = [];
     for (let i = 0; i < PUBLIC_AWARD_THEMES.length; i += 6) {
       const batch = PUBLIC_AWARD_THEMES.slice(i, i + 6);
-      const batchResults = await Promise.all(batch.map(async theme => {
+      const batchResults = await Promise.all(batch.flatMap(theme => AWARD_FAMILIES.map(async family => {
         try {
           const response = await request(API, {
             method: 'POST',
@@ -77,10 +81,10 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
               filters: {
                 keywords: [theme],
                 time_period: [{ start_date: startDate, end_date: endDate }],
-                award_type_codes: ['A', 'B', 'C', 'D', 'IDV_A', 'IDV_B', 'IDV_B_A', 'IDV_B_B', 'IDV_B_C', 'IDV_C', 'IDV_D', 'IDV_E', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '-1']
+                award_type_codes: family.codes
               },
-              fields: FIELDS,
-              limit: 4,
+              fields: family.fields,
+              limit: 3,
               page: 1,
               sort: 'Award Amount',
               order: 'desc',
@@ -94,18 +98,21 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
           const rows = Array.isArray(payload?.results) ? payload.results : [];
           return {
             theme,
+            family: family.name,
             status: 'available',
             httpStatus: response.status,
             rows: rows.map(row => ({
               theme,
+              awardFamily: family.name,
               awardId: clean(row['Award ID'], 100),
               recipient: clean(row['Recipient Name'], 140),
               agency: clean(row['Awarding Agency'], 120),
               subAgency: clean(row['Awarding Sub Agency'], 120),
-              awardAmount: amount(row['Award Amount']),
+              awardAmount: amount(row['Award Amount'] ?? row['Loan Value']),
               totalOutlays: amount(row['Total Outlays']),
+              subsidyCost: amount(row['Subsidy Cost']),
               description: clean(row.Description, 300),
-              obligationDate: clean(row['Base Obligation Date'], 30),
+              obligationDate: clean(row['Base Obligation Date'] || row['Issued Date'], 30),
               startDate: clean(row['Start Date'], 30),
               endDate: clean(row['End Date'], 30),
               modifiedDate: clean(row['Last Modified Date'], 30),
@@ -113,20 +120,22 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
               psc: clean(row.PSC, 80),
               performanceStateCode: clean(String(row['Place of Performance State Code'] ?? ''), 8),
               performanceZip: clean(String(row['Place of Performance Zip5'] ?? ''), 10),
-              recipientUei: clean(row['Recipient UEI'], 24)
+              recipientUei: clean(row['Recipient UEI'], 24),
+              awardType: clean(row['Award Type'], 80),
+              cfdaNumber: clean(row['CFDA Number'], 40)
             })).filter(row => row.awardId || row.recipient || row.description)
           };
         } catch (error) {
-          return { theme, status: 'unavailable', errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned', rows: [] };
+          return { theme, family: family.name, status: 'unavailable', errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned', rows: [] };
         }
-      }));
+      })));
       results.push(...batchResults);
     }
 
     const seen = new Set();
     const evidence = [];
     for (const group of results) {
-      sourceStatus.push({ theme: group.theme, status: group.status, returned: group.rows.length, ...(group.httpStatus ? { httpStatus: group.httpStatus } : {}), ...(group.errorType ? { errorType: group.errorType } : {}), ...(group.errorMessage ? { errorMessage: group.errorMessage } : {}) });
+      sourceStatus.push({ theme: group.theme, family: group.family, status: group.status, returned: group.rows.length, ...(group.httpStatus ? { httpStatus: group.httpStatus } : {}), ...(group.errorType ? { errorType: group.errorType } : {}), ...(group.errorMessage ? { errorMessage: group.errorMessage } : {}) });
       for (const row of group.rows) {
         const key = row.awardId || [row.recipient, row.description, row.obligationDate].join('|');
         if (!key || seen.has(key)) continue;
@@ -152,9 +161,7 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
     const newsStart = (newsSlot % newsBatchCount) * newsBatchSize;
     const selectedNewsThemes = PUBLIC_NEWS_THEMES.slice(newsStart, newsStart + newsBatchSize);
     const seenArticles = new Set();
-    for (let i = 0; i < selectedNewsThemes.length; i++) {
-      const theme = selectedNewsThemes[i];
-      if (i > 0 && newsDelayMs > 0) await new Promise(resolve => setTimeout(resolve, newsDelayMs));
+    const newsResults = await Promise.all(selectedNewsThemes.map(async theme => {
       try {
         const url = new URL(GDELT_API);
         url.searchParams.set('query', theme);
@@ -167,31 +174,28 @@ export function createPublicAwardCollector({ request = fetch, newsDelayMs = 1200
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const payload = await response.json();
         const articles = Array.isArray(payload?.articles) ? payload.articles : [];
-        let returned = 0;
+        const items = [];
         for (const article of articles) {
           const articleUrl = safeArticleUrl(article.url);
           const asOf = gdeltDate(article.seendate);
-          if (!articleUrl || !asOf || Date.parse(asOf) > now || now - Date.parse(asOf) > 7 * 86400000 || typeof article.title !== 'string' || seenArticles.has(articleUrl)) continue;
-          seenArticles.add(articleUrl);
-          newsEvidence.push({
-            id: 'market-news-' + (newsEvidence.length + 1),
-            type: 'market_news_article',
-            source: 'GDELT DOC 2.0 global news index',
-            url: articleUrl,
-            asOf,
-            theme,
-            headline: clean(article.title, 220),
-            publisher: clean(article.domain, 100),
-            sourceCountry: clean(article.sourcecountry, 60),
-            language: clean(article.language, 24)
-          });
-          returned++;
-          if (returned >= 2 || newsEvidence.length >= 24) break;
+          if (!articleUrl || !asOf || Date.parse(asOf) > now || now - Date.parse(asOf) > 7 * 86400000 || typeof article.title !== 'string') continue;
+          items.push({ articleUrl, asOf, headline: clean(article.title, 220), publisher: clean(article.domain, 100), sourceCountry: clean(article.sourcecountry, 60), language: clean(article.language, 24) });
+          if (items.length >= 2) break;
         }
-        newsSourceStatus.push({ theme, status: 'available', returned, httpStatus: response.status });
+        return { theme, status: 'available', httpStatus: response.status, items };
       } catch (error) {
-        newsSourceStatus.push({ theme, status: 'unavailable', returned: 0, errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned' });
+        return { theme, status: 'unavailable', errorType: clean(error?.name, 60) || 'UnknownError', errorMessage: clean(error?.message, 180) || 'No error details returned', items: [] };
       }
+    }));
+    for (const group of newsResults) {
+      let returned = 0;
+      for (const item of group.items) {
+        if (seenArticles.has(item.articleUrl) || newsEvidence.length >= 24) continue;
+        seenArticles.add(item.articleUrl);
+        newsEvidence.push({ id: 'market-news-' + (newsEvidence.length + 1), type: 'market_news_article', source: 'GDELT DOC 2.0 global news index', url: item.articleUrl, asOf: item.asOf, theme: group.theme, headline: item.headline, publisher: item.publisher, sourceCountry: item.sourceCountry, language: item.language });
+        returned++;
+      }
+      newsSourceStatus.push({ theme: group.theme, status: group.status, returned, ...(group.httpStatus ? { httpStatus: group.httpStatus } : {}), ...(group.errorType ? { errorType: group.errorType } : {}), ...(group.errorMessage ? { errorMessage: group.errorMessage } : {}) });
     }
     return {
       source: 'USAspending.gov',
