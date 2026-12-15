@@ -35,7 +35,7 @@ test('GSA auction feed parses official results and LotInfo into research-only ev
         SaleNo: '31QSCI27001', LotNo: 1, ItemName: 'Government surplus patrol vehicle',
         LotInfo: [{ LotSequence: 1, LotDescript: 'Ford Police Interceptor utility vehicle' }],
         AgencyName: 'Department of Justice', AuctionStatus: 'A', PropertyState: 'AZ',
-        Reserve: 2500, HighBidAmount: '3100', AucStartDt: '2026-12-15',
+        Reserve: 2500, HighBidAmount: '3100', AucStartDt: '2026-12-15', AucEndDt: '2026-12-20', BiddersCount: 5,
         ItemDescURL: 'https://www.gsaauctions.gov/auctions/preview/383502'
       }] };
       if (String(url).includes('gdeltproject.org')) return { articles: [] };
@@ -49,6 +49,8 @@ test('GSA auction feed parses official results and LotInfo into research-only ev
   assert.equal(lot.itemName, 'Government surplus patrol vehicle');
   assert.equal(lot.description, 'Ford Police Interceptor utility vehicle');
   assert.equal(lot.highBid, 3100);
+  assert.equal(lot.endDate, '2026-12-20');
+  assert.equal(lot.biddersCount, 5);
   assert.equal(lot.agency, 'Department of Justice');
 });
 
