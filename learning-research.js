@@ -11,7 +11,7 @@ export function safeSourceUrl(value){try{const u=new URL(value);return u.protoco
 
 const OPPORTUNITY_HORIZONS=[1,5,20];
 const normalizeName=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const normalizeLegalName=value=>normalizeName(value).replace(/\\b(incorporated|inc|corporation|corp|company|co|limited|ltd|llc|plc)\\b/g,'').replace(/\\s+/g,' ').trim();
+const normalizeLegalName=value=>normalizeName(value).replace(/\b(incorporated|inc|corporation|corp|company|co|limited|ltd|llc|plc)\b/g,'').replace(/\s+/g,' ').trim();
 function opportunityCategory(item){
  const text=normalizeName([item.theme,item.headline,item.description,item.itemName,item.recipient,item.agency].filter(Boolean).join(' '));
  if(item.type==='government_auction_signal')return 'government_auction';
