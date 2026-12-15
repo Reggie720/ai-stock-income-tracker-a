@@ -33,6 +33,8 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
  const collectPublicAwards=createPublicAwardCollector({request,newsDelayMs:marketNewsDelayMs});
  async function provider(path,params){if(!env.FINNHUB_API_KEY)throw Error('Source unavailable');const u=new URL('https://finnhub.io/api/v1/'+path);for(const [k,v]of Object.entries(params))u.searchParams.set(k,v);const r=await request(u.href,{headers:{'X-Finnhub-Token':env.FINNHUB_API_KEY},redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Source unavailable');return r.json();}
  return async function research({feed,memory,day,now,symbols=RESEARCH_SYMBOLS}){
+  const slot=Math.floor(now/(3*60*60*1000)),batchSize=Math.min(24,Math.max(1,symbols.length)),batchCount=Math.max(1,Math.ceil(symbols.length/batchSize)),batchStart=(slot%batchCount)*batchSize;
+  const activeSymbols=new Set(symbols.slice(batchStart,batchStart+batchSize));
   const coveredSymbols=symbols.filter(symbol=>activeSymbols.has(symbol));
   const evidence=[{id:'memory',type:'learning_memory',asOf:new Date(now).toISOString(),facts:{prospectiveForecasts:memory.prospectiveForecasts,completedForecasts:memory.completedForecasts,trainingWindow:memory.trainingWindow,activeVersion:memory.activeVersion,stockMemory:memory.stockMemory,tradeResults:memory.tradeResults}}];
   const awardSlot=Math.floor(now/(3*60*60*1000));
@@ -41,8 +43,6 @@ export function createResearchCollector({env=process.env,request=fetch,marketNew
   evidence.push(...priorResearchEvidence(memory?.reports||[],coveredSymbols));
   for(const archive of memory?.historicalSheetArchive||[]){if(coveredSymbols.includes(archive.symbol)&&Array.isArray(archive.history)&&archive.history.length){const history=archive.history,biasCounts={};for(const row of history){const bias=String(row?.[1]||'unknown');biasCounts[bias]=(biasCounts[bias]||0)+1;}evidence.push({id:archive.symbol+'-archive',symbol:archive.symbol,type:'historical_research_archive_summary',sheetCount:archive.sheets,firstDay:history[0]?.[0]||null,latestDay:history.at(-1)?.[0]||null,biasCounts,recentHistory:history.slice(-3).map(row=>[row?.[0]||null,row?.[1]||null,row?.[2]||'unspecified',clean(row?.[3],90)])});}}
   const from=new Date(Date.parse(day+'T12:00Z')-7*86400000).toISOString().slice(0,10);
-  const slot=Math.floor(now/(3*60*60*1000)),batchSize=Math.min(24,Math.max(1,symbols.length)),batchCount=Math.max(1,Math.ceil(symbols.length/batchSize)),batchStart=(slot%batchCount)*batchSize;
-  const activeSymbols=new Set(symbols.slice(batchStart,batchStart+batchSize));
   for(const symbol of symbols){
    const quote=feed?.stocks?.find(s=>s.symbol===symbol);
    if(activeSymbols.has(symbol)&&quote&&Number.isFinite(quote.quote)&&quote.quote>0&&Number.isFinite(Date.parse(quote.quoteAt))&&Date.parse(quote.quoteAt)<=now)evidence.push({id:symbol+'-quote',symbol,type:'price',source:'Finnhub sampled quote',url:'https://finnhub.io/docs/api/quote',asOf:quote.quoteAt,price:quote.quote,stale:now-Date.parse(quote.quoteAt)>300000});
