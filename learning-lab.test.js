@@ -185,6 +185,7 @@ test('pushed hourly research alerts and their later outcomes become sourced AI l
  ],alertLearningSummary:{mode:'Bounded automatic rule learning',real_alerts:271,outcomes:[{horizon_minutes:60,observed:197}]}},['URI'],now);
  const uri=rows.find(x=>x.id==='market-alert-826');
  assert.ok(uri);assert.equal(uri.signal.entryPrice,1030.51);assert.equal(uri.outcomes.length,3);assert.equal(uri.outcomes[2].returnPercent,.180493);assert.equal(uri.feedback,'useful');
+ const uriSummary=rows.find(x=>x.id==='market-alert-summary-URI');assert.equal(uriSummary.alertCount,1);assert.equal(uriSummary.horizons.find(x=>x.horizonMinutes===60).positive,1);
  assert.equal(rows.some(x=>x.id==='market-alert-827'),false);assert.equal(rows.some(x=>x.id==='market-alert-828'),false);
  const note={summary:'URI alert outcomes were positive at all three measured horizons.',stocks:[{symbol:'URI',assessment:'The saved alert had positive observed quote changes at 15, 30 and 60 minutes.',priceBias:'not_enough_evidence',horizon:'unspecified',evidenceIds:['market-alert-826'],risks:[],unknowns:[]}]};
  assert.ok(validateResearchNote(note,rows,['URI']));
