@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {canonical} from './engine-store.js';
 import {RESEARCH_SYMBOLS,RESEARCH_BATCHES} from './company-research.js';
-import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness,compactStoredReport} from './learning-lab.js';
+import {SYMBOLS,emptyLab,advanceLab,features,reviewModel,learnedRanking,createLearningLab,botResults,historicalSheetAudit,historicalSheetArchive,timingReadiness,compactStoredReport,expireResearchEvidence,RESEARCH_EVIDENCE_TTL_MS} from './learning-lab.js';
 import {createResearchCollector,validateResearchNote,safeSourceUrl,marketAlertEvidence,buildOpportunitySignals,collectOpportunityOutcomeUpdates,summarizeOpportunityLearning,summarizeOpportunityLearningGlobal} from './learning-research.js';
 import {createLearningStore} from './learning-store.js';
 const time=Date.parse('2026-11-24T16:00:00Z');
@@ -321,4 +321,32 @@ test('all retained alert pages compact into complete per-symbol outcome summarie
  assert.equal(rows.filter(x=>x.type==='market_alert_symbol_summary').length,6);
  assert.equal(rows.find(x=>x.id==='market-alert-summary-T0').alertCount,11);
  assert.ok(JSON.stringify(rows).length<8000);
+});
+
+
+test('research evidence expires after three hours while distilled learning remains',()=>{
+ const state=emptyLab(),now=Date.parse('2026-12-18T12:00:00Z');
+ state.reports=[{day:'2026-12-18',batchKey:'WMT,KR',symbols:['WMT','KR'],at:new Date(now-3*60*60*1000-1).toISOString(),aiStatus:'ready',
+  summary:'Useful broad conclusion',interpretation:{summary:'Market lesson retained',stocks:[{symbol:'WMT',priceBias:'bullish',horizon:'5d',assessment:'Demand and margins improved.'},{symbol:'KR',priceBias:'neutral',assessment:'Stable outlook.'}]},
+  evidence:[{type:'news_headline',headline:'temporary source'}],evidenceArchive:{encoding:'gzip-base64',data:'large-temporary-payload'},opportunitySignals:[{id:'temporary'}]}];
+ state.researchAttempts=[{day:'2026-12-18',batchKey:'WMT,KR',at:new Date(now-1000).toISOString()}];
+ state.models=[{version:1,kind:'symbol_momentum',introducedDay:'2026-12-01'}];state.activeVersion=1;
+ const result=expireResearchEvidence(state,now);
+ assert.equal(result.expiredReports,1);
+ assert.equal(state.reports[0].evidence,undefined);
+ assert.equal(state.reports[0].evidenceArchive,undefined);
+ assert.equal(state.reports[0].opportunitySignals,undefined);
+ assert.equal(state.reports[0].interpretation.stocks[0].assessment,'Demand and margins improved.');
+ assert.equal(state.reports[0].interpretation.stocks.length,2);
+ assert.equal(state.researchAttempts.length,1);
+ assert.equal(state.models.length,1);
+ assert.equal(state.activeVersion,1);
+});
+test('research evidence is retained until the full three-hour window expires',()=>{
+ const state=emptyLab(),now=Date.now();
+ state.reports=[{at:new Date(now-3*60*60*1000+1).toISOString(),aiStatus:'ready',evidence:[{type:'news_headline'}],evidenceArchive:{encoding:'gzip-base64',data:'keep'}}];
+ const result=expireResearchEvidence(state,now);
+ assert.equal(result.expiredReports,0);
+ assert.equal(state.reports[0].evidence.length,1);
+ assert.equal(state.reports[0].evidenceArchive.data,'keep');
 });
