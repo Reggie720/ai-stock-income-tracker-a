@@ -232,7 +232,8 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
     next.reports=next.reports.slice(-180);
    }catch{next.reports=next.reports.filter(r=>r.day!==day||r.batchKey!==batchKey);next.reports.push({day,batchKey,symbols:batch,at:new Date(time).toISOString(),aiStatus:'unavailable',message:'Research provider unavailable; no facts or forecast fabricated.'});}
    }
-   expireResearchEvidence(next,observedTime);\n   next.lease=null;if(!await store.cas(row.version+1,next))return {status:'state_changed'};
+   expireResearchEvidence(next,observedTime);
+   next.lease=null;if(!await store.cas(row.version+1,next))return {status:'state_changed'};
    return {status:'learning_updated',forecasts:next.lifetime.observed,completed:next.lifetime.scored,activeVersion:next.activeVersion,reportStatus:next.reports.at(-1)?.aiStatus||'pending'};
   }
  };
