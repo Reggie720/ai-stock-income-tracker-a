@@ -32,7 +32,7 @@ export function compactStoredReport(report){
  return next;
 }
 export const RESEARCH_EVIDENCE_TTL_MS=3*60*60*1000;
-function retainedText(value,max=600){return typeof value==='string'?value.replace(/[\\u0000-\\u001f]/g,' ').slice(0,max):undefined;}
+function retainedText(value,max=600){return typeof value==='string'?value.slice(0,max):undefined;}
 export function expireResearchEvidence(state,now=Date.now(),ttl=RESEARCH_EVIDENCE_TTL_MS){
  const cutoff=now-ttl;let expired=0,bytesReleased=0;
  state.reports=(Array.isArray(state.reports)?state.reports:[]).map(report=>{
