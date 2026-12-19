@@ -31,6 +31,27 @@ export function compactStoredReport(report){
  delete next.opportunitySignals;delete next.opportunityOutcomeUpdates;
  return next;
 }
+export const RESEARCH_EVIDENCE_TTL_MS=3*60*60*1000;
+function retainedText(value,max=600){return typeof value==='string'?value.slice(0,max):undefined;}
+export function expireResearchEvidence(state,now=Date.now(),ttl=RESEARCH_EVIDENCE_TTL_MS){
+ const cutoff=now-ttl;let expired=0,bytesReleased=0;
+ state.reports=(Array.isArray(state.reports)?state.reports:[]).map(report=>{
+  const at=Date.parse(report?.at||report?.day);
+  if(!Number.isFinite(at)||at>cutoff||(!report.evidence&&!report.evidenceArchive&&!report.opportunitySignals&&!report.opportunityOutcomeUpdates))return report;
+  const before=Buffer.byteLength(JSON.stringify(report));
+  const stocks=(report.interpretation?.stocks||[]).filter(x=>x&&RESEARCH_SYMBOLS.includes(x.symbol)).map(x=>({
+   symbol:x.symbol,priceBias:['bullish','bearish','neutral','not_enough_evidence'].includes(x.priceBias)?x.priceBias:'not_enough_evidence',
+   ...(retainedText(x.horizon,80)?{horizon:retainedText(x.horizon,80)}:{}),
+   ...(retainedText(x.assessment,600)?{assessment:retainedText(x.assessment,600)}:{})
+  }));
+  const summary=retainedText(report.interpretation?.summary||report.summary,900);
+  const sourceStatus=(report.sourceStatus||[]).slice(0,30).map(x=>({source:retainedText(x.source||x.name,80),status:retainedText(x.status||x.profileStatus,40)}));
+  const retained={day:report.day,batchKey:report.batchKey,symbols:report.symbols,at:report.at,aiStatus:report.aiStatus,
+   interpretation:{...(summary?{summary}:{}),stocks},...(sourceStatus.length?{sourceStatus}:{})};
+  const after=Buffer.byteLength(JSON.stringify(retained));bytesReleased+=Math.max(0,before-after);expired++;return retained;
+ });
+ return {expiredReports:expired,bytesReleased};
+}
 export function emptyLab(){return {schema:1,lastTick:null,lastReview:null,observations:[],models:[],reviews:[],activeVersion:null,reports:[],researchAttempts:[],lifetime:{observed:0,scored:0,unavailable:0},stockMemory:{},lastQuotes:{},status:'Collecting prospective evidence',lease:null,tradeResults:null,timingObservations:[],timingStats:null,marketTiming:null,opportunityLearning:[],opportunityLastChecked:{}};}
 export function validateLab(s){if(!s||s.schema!==1||!Array.isArray(s.observations)||s.observations.length>2100||!Array.isArray(s.models)||!Array.isArray(s.reports)||!s.lifetime||!s.stockMemory)throw Error('Invalid learning memory');if(!Array.isArray(s.timingObservations))s.timingObservations=[];if(!Array.isArray(s.opportunityLearning))s.opportunityLearning=[];if(!s.opportunityLastChecked||typeof s.opportunityLastChecked!=='object')s.opportunityLastChecked={};return s;}
 function fresh(t,now,age){const n=Date.parse(t);return Number.isFinite(n)&&n<=now&&now-n<=age;}
@@ -211,6 +232,7 @@ export function createLearningLab({store,feed,research,tradeStatus,now=Date.now,
     next.reports=next.reports.slice(-180);
    }catch{next.reports=next.reports.filter(r=>r.day!==day||r.batchKey!==batchKey);next.reports.push({day,batchKey,symbols:batch,at:new Date(time).toISOString(),aiStatus:'unavailable',message:'Research provider unavailable; no facts or forecast fabricated.'});}
    }
+   expireResearchEvidence(next,observedTime);
    next.lease=null;if(!await store.cas(row.version+1,next))return {status:'state_changed'};
    return {status:'learning_updated',forecasts:next.lifetime.observed,completed:next.lifetime.scored,activeVersion:next.activeVersion,reportStatus:next.reports.at(-1)?.aiStatus||'pending'};
   }
